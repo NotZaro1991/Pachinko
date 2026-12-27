@@ -1,4 +1,5 @@
 import { CheckCircle2, Cog, Home, RotateCcw, Trophy } from 'lucide-react';
+import { DigitalLedReadout } from '../components/DigitalScoreBoard';
 import { COLLECTIBLES, GODDESS_MAP } from '../data/characters';
 import { CABINET_CONFIG_MAP } from '../game/cabinets/cabinetConfigs';
 import type { RoundLedgerSnapshot } from '../game/cabinets/types';
@@ -72,10 +73,15 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
               </div>
 
               <div className="mt-3">
-                <div className="text-xs text-zinc-400">คะแนนสุทธิรอบนี้</div>
-                <div className="font-mono-num text-4xl font-bold text-white sm:text-5xl">
-                  {result.score.toLocaleString()}
-                </div>
+                <DigitalLedReadout
+                  value={result.score}
+                  label="คะแนนสุทธิรอบนี้"
+                  sublabel="แต้ม"
+                  color="gold"
+                  size="xl"
+                  minDigits={6}
+                  align="left"
+                />
               </div>
 
               <p className="mt-3 text-sm italic text-zinc-300">“{goddess.dialogues.victory}”</p>
@@ -126,7 +132,7 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: playedCabinet.accentColor }}>
                       <Cog className="h-3.5 w-3.5" />
-                      {playedCabinet.code} · {playedCabinet.thaiName}
+                      ตู้กลไกหมายเลข {playedCabinet.id} · {playedCabinet.thaiName}
                     </span>
                     <span className="font-mono-num text-[11px] font-semibold text-emerald-300">
                       ยืนยันลูกเหล็กครบ {roundLedger.settledBallCount}/{roundLedger.launchedCount} ลูก
@@ -159,7 +165,15 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
                     ))}
                     {unlockedColItems.map((col) => (
                       <div key={col.id}>
-                        ของสะสมใหม่: <strong>{col.title}</strong> ({col.rarity})
+                        ของสะสมใหม่: <strong>{col.title}</strong> (ระดับ{' '}
+                        {col.rarity === 'SSR'
+                          ? 'ตำนาน'
+                          : col.rarity === 'SR'
+                            ? 'หายากมาก'
+                            : col.rarity === 'Rare'
+                              ? 'หายาก'
+                              : 'ทั่วไป'}
+                        )
                       </div>
                     ))}
                   </div>

@@ -43,6 +43,10 @@ service cloud.firestore {
       return charId in ['sakura', 'mizuki', 'akari', 'yuki', 'hinata', 'reina', 'kaori', 'mirai', 'sora', 'ayame'];
     }
 
+    function isValidFreeGameId(gameId) {
+      return gameId in ['lucky_card', 'mini_slot', 'mystery_box', 'lucky_fishing', 'lucky_wheel', 'perfect_stop'];
+    }
+
     function isValidHexHash(val) {
       return val is string && val.size() >= 16 && val.size() <= 128 && val.matches('^[a-f0-9]+$');
     }
@@ -282,6 +286,41 @@ service cloud.firestore {
         data.grantedAt == request.time;
     }
 
+    function isValidFreeGameRecord(data) {
+      return data.keys().hasAll([
+        'roundId',
+        'userId',
+        'gameId',
+        'gameTitle',
+        'points',
+        'tier',
+        'summary',
+        'createdAtMs',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'roundId',
+        'userId',
+        'gameId',
+        'gameTitle',
+        'points',
+        'tier',
+        'summary',
+        'createdAtMs',
+        'createdAt'
+      ]) &&
+      isValidId(data.roundId) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      isValidFreeGameId(data.gameId) &&
+      data.gameTitle is string && data.gameTitle.size() >= 1 && data.gameTitle.size() <= 80 &&
+      data.points is number && data.points >= 0 && data.points <= 1500 &&
+      data.tier in ['normal', 'good', 'great', 'jackpot'] &&
+      data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 140 &&
+      data.createdAtMs is number && data.createdAtMs > 0 &&
+      data.createdAt == request.time;
+    }
+
     // --- Collection Match Rules ---
 
     // 1. Private Player Profiles (Owner & Admin Only)
@@ -322,6 +361,15 @@ service cloud.firestore {
               'superFeverCount',
               'unlockedCharacters',
               'unlockedCollectibles',
+              'updatedAt'
+            ])) ||
+          // Action: Record Free Game mini-game virtual point reward (capped <= 1500 per round)
+          (isOwner(userId) && incoming().role == existing().role &&
+            incoming().totalPoints >= existing().totalPoints &&
+            incoming().totalPoints <= existing().totalPoints + 1500 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalPoints',
+              'unlockedCharacters',
               'updatedAt'
             ])) ||
           // Admin management override
@@ -387,6 +435,15 @@ service cloud.firestore {
       allow create: if isVerified() && isValidId(adminUid) && isValidAdminRecord(incoming()) && incoming().uid == adminUid && isAdmin();
       allow update: if false;
       allow delete: if isVerified() && isValidId(adminUid) && isAdmin();
+    }
+
+    // 6. Immutable Free Game Mini-Game History (Keyed by Unique roundId)
+    match /free_game_history/{recordId} {
+      allow get: if isVerified() && isValidId(recordId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(recordId) && isValidFreeGameRecord(incoming()) && incoming().roundId == recordId;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(recordId) && isAdmin();
     }
   }
 }

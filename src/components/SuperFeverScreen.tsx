@@ -91,9 +91,8 @@ export function SuperFeverScreen({
                     <span>0{idx + 1}</span>
                     <span>{isActivated ? 'ตื่นพลังแล้ว' : isTarget ? 'แตะปลุกพลัง' : 'รอคิว'}</span>
                   </div>
-                  <div className="font-display mt-0.5 text-base font-bold text-white">
-                    {g.name}{' '}
-                    <span className="text-xs font-normal text-zinc-300">{g.japaneseName}</span>
+                  <div className="font-plaque mt-0.5 text-base font-normal text-white">
+                    {g.name}
                   </div>
                 </div>
               </button>

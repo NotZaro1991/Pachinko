@@ -87,7 +87,7 @@ export function RankingScreen({
           <div className="py-10 text-center">
             <p className="text-sm text-zinc-300">ยังไม่มีสถิติที่บันทึกไว้สำหรับตัวกรองนี้</p>
             <p className="mt-1 text-xs text-zinc-500">
-              เข้าสู่ระบบด้วย Google ในหน้าโปรไฟล์ แล้วเล่นให้จบรอบเพื่อครองอันดับที่ #1
+              เล่นปาจิงโกะให้จบรอบเพื่อบันทึกคะแนนและครองอันดับที่ #1 ได้ทันที
             </p>
           </div>
         ) : (

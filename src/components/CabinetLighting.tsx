@@ -101,10 +101,10 @@ export function CabinetLighting({
         celebrationSignal={celebrationSignal}
       />
 
-      {/* Atmospheric Dual-Tone Neon Corner Stage Spotlights (GPU Composited) */}
+      {/* Atmospheric Dual-Tone Neon Corner Stage Spotlights (Desktop GPU only — skipped on mobile for 60fps) */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed -left-24 -top-24 z-[3] h-[420px] w-[420px] rounded-full blur-[110px] ${
+        className={`pointer-events-none fixed -left-24 -top-24 z-[3] hidden h-[420px] w-[420px] rounded-full blur-[110px] md:block ${
           reducedMotion ? '' : 'animate-neon-breathe'
         }`}
         style={{
@@ -114,7 +114,7 @@ export function CabinetLighting({
       />
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed -right-24 top-12 z-[3] h-[440px] w-[440px] rounded-full blur-[115px] ${
+        className={`pointer-events-none fixed -right-24 top-12 z-[3] hidden h-[440px] w-[440px] rounded-full blur-[115px] md:block ${
           reducedMotion ? '' : 'animate-neon-breathe'
         }`}
         style={{

@@ -171,6 +171,24 @@ const CAT_STATIC = 0x0001;
 const CAT_CHUTE_BALL = 0x0002;
 const CAT_PLAYFIELD_BALL = 0x0004;
 
+// 7-Style Super Fever Neon Ball Palettes (module-level constant to avoid per-frame allocation)
+const SUPER_FEVER_NEON_BALLS = [
+  // 0: นีออนชมพูฟูเชีย — วงแหวนพลาสมา
+  { core: '#fff0f8', mid: '#ff5eb8', edge: '#ff1684', deep: '#7a063f', trailRgb: '255, 45, 149', glow: 'rgba(255, 45, 149, 0.9)', pattern: 'ring' as const },
+  // 1: นีออนฟ้าไซแอน — วงซ้อนไฟฟ้า
+  { core: '#ecfeff', mid: '#38f6ff', edge: '#00d9ff', deep: '#064e63', trailRgb: '0, 245, 255', glow: 'rgba(0, 245, 255, 0.9)', pattern: 'double_ring' as const },
+  // 2: นีออนทองสุริยัน — ประกายดาว 4 แฉก
+  { core: '#fffbeb', mid: '#fde047', edge: '#f59e0b', deep: '#78350f', trailRgb: '255, 215, 0', glow: 'rgba(255, 215, 0, 0.92)', pattern: 'star' as const },
+  // 3: นีออนม่วงอัลตรา — วงโคจรเฉียง
+  { core: '#faf5ff', mid: '#d870ff', edge: '#a820ff', deep: '#4c0b7a', trailRgb: '192, 38, 255', glow: 'rgba(192, 38, 255, 0.9)', pattern: 'orbit' as const },
+  // 4: นีออนเขียวมรกต — แกนเลเซอร์
+  { core: '#ecfdf5', mid: '#4dffb2', edge: '#00e676', deep: '#065f36', trailRgb: '0, 255, 136', glow: 'rgba(0, 255, 136, 0.9)', pattern: 'core_dot' as const },
+  // 5: นีออนส้มเพลิง — กากบาทไฟนีออน
+  { core: '#fff7ed', mid: '#ff9a3c', edge: '#ff5500', deep: '#7c2d12', trailRgb: '255, 106, 0', glow: 'rgba(255, 106, 0, 0.9)', pattern: 'cross' as const },
+  // 6: นีออนแดงทับทิม — มงกุฎทับทิมเรืองแสง
+  { core: '#fff1f2', mid: '#ff5c82', edge: '#ff0f4b', deep: '#7f0a27', trailRgb: '255, 30, 86', glow: 'rgba(255, 30, 86, 0.9)', pattern: 'diamond' as const },
+] as const;
+
 export class PachinkoEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -184,13 +202,17 @@ export class PachinkoEngine {
   private lightingIntensity = 1;
   private feverLevel: 'normal' | 'character' | 'fever' | 'super_fever' = 'normal';
   private paused = false;
+  private hasRenderedPausedFrame = false;
   private destroyed = false;
 
   private rafId: number | null = null;
   private lastFrameTime = 0;
   private accumulator = 0;
   private currentFps = 60;
-  private fpsSamples: number[] = [];
+  private readonly fpsRing = new Float32Array(24);
+  private fpsRingIdx = 0;
+  private fpsRingCount = 0;
+  private fpsRingSum = 0;
 
   private nextBallId = 1;
   private balls: Map<number, BallMeta> = new Map();
@@ -305,6 +327,7 @@ export class PachinkoEngine {
 
   public setCharacter(character: GoddessCharacter): void {
     this.activeCharacter = character;
+    this.hasRenderedPausedFrame = false;
   }
 
   public setCabinetSkill(skillId: CabinetSkillId): void {
@@ -320,10 +343,12 @@ export class PachinkoEngine {
 
   public setFeverLevel(level: 'normal' | 'character' | 'fever' | 'super_fever'): void {
     this.feverLevel = level;
+    this.hasRenderedPausedFrame = false;
   }
 
   public setLightingIntensity(intensity: number): void {
     this.lightingIntensity = Math.min(1.5, Math.max(0.25, intensity));
+    this.hasRenderedPausedFrame = false;
   }
 
   public setWindmillSpeedMultiplier(mult: number): void {
@@ -433,6 +458,7 @@ export class PachinkoEngine {
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    this.hasRenderedPausedFrame = false;
     if (!paused) {
       this.lastFrameTime = performance.now();
     }
@@ -462,6 +488,7 @@ export class PachinkoEngine {
     this.canvas.width = BOARD_WIDTH * dpr;
     this.canvas.height = BOARD_HEIGHT * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.hasRenderedPausedFrame = false;
   }
 
   private addWallSegment(
@@ -2274,25 +2301,32 @@ export class PachinkoEngine {
     }
     ctx.restore();
 
-    // 9. Active Steel Balls (Normal Chrome, Golden Giant, or Split-Shot Pink Neon)
+    // 9. Active Steel Balls (Normal Chrome, Golden Giant, Split-Shot Pink Neon, or 7-Style Super Fever Neon Balls)
+
     for (const meta of this.balls.values()) {
       const { x, y } = meta.body.position;
       const r = meta.radius;
-      const isGoldLook = meta.isGolden || this.feverLevel === 'super_fever';
+      const isSuperFeverNeon = this.feverLevel === 'super_fever';
+      const superNeon = isSuperFeverNeon
+        ? SUPER_FEVER_NEON_BALLS[meta.ballId % SUPER_FEVER_NEON_BALLS.length]
+        : null;
+      const isGoldLook = !isSuperFeverNeon && meta.isGolden;
 
-      // Neon Motion Trail Ribbon (Skill & Fever Reactive)
+      // Neon Motion Trail Ribbon (7-Color Super Fever / Skill / Fever Reactive)
       if (meta.trail.length > 2) {
         ctx.save();
         ctx.lineCap = 'round';
-        const trailRgb = meta.isSplitBonus
-          ? '244, 114, 182'
-          : isGoldLook
-            ? '251, 191, 36'
-            : this.feverLevel === 'fever'
-              ? '56, 189, 248'
-              : this.activeSkill === 'hyper_bounce'
-                ? '52, 211, 153'
-                : '226, 232, 240';
+        const trailRgb = superNeon
+          ? superNeon.trailRgb
+          : meta.isSplitBonus
+            ? '244, 114, 182'
+            : isGoldLook
+              ? '251, 191, 36'
+              : this.feverLevel === 'fever'
+                ? '56, 189, 248'
+                : this.activeSkill === 'hyper_bounce'
+                  ? '52, 211, 153'
+                  : '226, 232, 240';
         for (let i = 1; i < meta.trail.length; i++) {
           const p0 = meta.trail[i - 1];
           const p1 = meta.trail[i];
@@ -2300,17 +2334,22 @@ export class PachinkoEngine {
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
           ctx.lineTo(p1.x, p1.y);
-          ctx.lineWidth = r * ratio * 1.15;
-          ctx.strokeStyle = `rgba(${trailRgb}, ${ratio * (this.feverLevel !== 'normal' ? 0.44 : 0.3)})`;
+          ctx.lineWidth = r * ratio * (isSuperFeverNeon ? 1.32 : 1.15);
+          ctx.strokeStyle = `rgba(${trailRgb}, ${ratio * (isSuperFeverNeon ? 0.56 : this.feverLevel !== 'normal' ? 0.44 : 0.3)})`;
           ctx.stroke();
         }
         ctx.restore();
       }
 
-      // Polished metallic sphere
+      // Polished metallic / 7-Style Super Fever Neon sphere
       ctx.save();
-      const sphereGrad = ctx.createRadialGradient(x - 2.6, y - 2.6, 1.1, x, y, r);
-      if (meta.isSplitBonus) {
+      const sphereGrad = ctx.createRadialGradient(x - 2.6, y - 2.6, 1.0, x, y, r);
+      if (superNeon) {
+        sphereGrad.addColorStop(0, superNeon.core);
+        sphereGrad.addColorStop(0.32, superNeon.mid);
+        sphereGrad.addColorStop(0.74, superNeon.edge);
+        sphereGrad.addColorStop(1, superNeon.deep);
+      } else if (meta.isSplitBonus) {
         sphereGrad.addColorStop(0, '#ffffff');
         sphereGrad.addColorStop(0.35, '#fbcfe8');
         sphereGrad.addColorStop(0.75, '#ec4899');
@@ -2327,15 +2366,85 @@ export class PachinkoEngine {
         sphereGrad.addColorStop(1, '#334155');
       }
       ctx.fillStyle = sphereGrad;
-      ctx.shadowColor = meta.isSplitBonus
-        ? 'rgba(244, 114, 182, 0.75)'
-        : isGoldLook
-          ? 'rgba(251, 191, 36, 0.72)'
-          : 'rgba(255, 255, 255, 0.35)';
-      ctx.shadowBlur = 7;
+      ctx.shadowColor = superNeon
+        ? superNeon.glow
+        : meta.isSplitBonus
+          ? 'rgba(244, 114, 182, 0.75)'
+          : isGoldLook
+            ? 'rgba(251, 191, 36, 0.72)'
+            : 'rgba(255, 255, 255, 0.35)';
+      ctx.shadowBlur = superNeon ? 13 : 7;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+
+      // Distinct 7-style neon markings during Super Fever
+      if (superNeon) {
+        ctx.shadowBlur = 4;
+        ctx.shadowColor = superNeon.core;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.lineWidth = 1.15;
+
+        if (superNeon.pattern === 'ring') {
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.62, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (superNeon.pattern === 'double_ring') {
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.76, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.36, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (superNeon.pattern === 'star') {
+          ctx.beginPath();
+          const s = r * 0.66;
+          const inner = r * 0.22;
+          for (let k = 0; k < 8; k++) {
+            const ang = (k * Math.PI) / 4;
+            const rad = k % 2 === 0 ? s : inner;
+            const px = x + Math.cos(ang) * rad;
+            const py = y + Math.sin(ang) * rad;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else if (superNeon.pattern === 'orbit') {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(this.timeElapsed * 4.5 + meta.ballId);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 0.86, r * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (superNeon.pattern === 'core_dot') {
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (superNeon.pattern === 'cross') {
+          const d = r * 0.56;
+          ctx.beginPath();
+          ctx.moveTo(x - d, y);
+          ctx.lineTo(x + d, y);
+          ctx.moveTo(x, y - d);
+          ctx.lineTo(x, y + d);
+          ctx.stroke();
+        } else if (superNeon.pattern === 'diamond') {
+          const d = r * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(x, y - d);
+          ctx.lineTo(x + d, y);
+          ctx.lineTo(x, y + d);
+          ctx.lineTo(x - d, y);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
 
       ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
@@ -2471,14 +2580,22 @@ export class PachinkoEngine {
       const rawDt = now - this.lastFrameTime;
       this.lastFrameTime = now;
 
-      if (rawDt > 0 && rawDt < 250) {
-        this.fpsSamples.push(1000 / rawDt);
-        if (this.fpsSamples.length > 24) this.fpsSamples.shift();
-        this.currentFps =
-          this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
-      }
-
       if (!this.paused) {
+        if (rawDt > 0 && rawDt < 250) {
+          const sample = 1000 / rawDt;
+          if (this.fpsRingCount < this.fpsRing.length) {
+            this.fpsRing[this.fpsRingIdx] = sample;
+            this.fpsRingSum += sample;
+            this.fpsRingCount += 1;
+          } else {
+            this.fpsRingSum -= this.fpsRing[this.fpsRingIdx];
+            this.fpsRing[this.fpsRingIdx] = sample;
+            this.fpsRingSum += sample;
+          }
+          this.fpsRingIdx = (this.fpsRingIdx + 1) % this.fpsRing.length;
+          this.currentFps = this.fpsRingSum / this.fpsRingCount;
+        }
+
         const clampedDt = Math.min(rawDt, 48);
         this.accumulator += clampedDt;
         let subSteps = 0;
@@ -2488,9 +2605,13 @@ export class PachinkoEngine {
           subSteps += 1;
         }
         this.updateEffects(clampedDt / 1000);
+        this.render();
+        this.hasRenderedPausedFrame = false;
+      } else if (!this.hasRenderedPausedFrame) {
+        this.render();
+        this.hasRenderedPausedFrame = true;
       }
 
-      this.render();
       this.rafId = window.requestAnimationFrame(loop);
     };
     this.rafId = window.requestAnimationFrame(loop);
@@ -2505,6 +2626,7 @@ export class PachinkoEngine {
     this.ballLedger.clear();
     this.pendingScoreEvents = 0;
     this.acceptingLaunches = true;
+    this.hasRenderedPausedFrame = false;
     this.mechanicalEngine.setSafeParkingMode(false);
     for (const ch of this.collectionChannels) {
       ch.flash = 0;

@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -183,8 +184,173 @@ async function createServer() {
       uptimeSeconds: Math.floor((Date.now() - serverStartTime) / 1000),
       firebaseConfigured: Boolean(getFirebaseProjectId()),
       scoreValidationActive: true,
+      novelAiReady: Boolean(process.env.GEMINI_API_KEY),
       timestamp: Date.now(),
     });
+  });
+
+  // Server-side Gemini AI Romance Novel Chapter Generator (1,200 - 1,800 words Thai)
+  app.post('/api/novel/generate', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(503).json({
+        ok: false,
+        error: 'ยังไม่ได้ตั้งค่าคีย์ระบบปัญญาประดิษฐ์บนเซิร์ฟเวอร์',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      characterName?: unknown;
+      characterAge?: unknown;
+      characterProfileSummary?: unknown;
+      characterProfile?: unknown;
+      articleNumber?: unknown;
+      chapterNumber?: unknown;
+      categoryThai?: unknown;
+      chapterCategory?: unknown;
+      suggestedTitle?: unknown;
+      currentTitle?: unknown;
+      location?: unknown;
+      currentLocation?: unknown;
+      plotGuide?: unknown;
+      avoidTitles?: unknown;
+      existingTitles?: unknown;
+      avoidLocations?: unknown;
+      existingLocations?: unknown;
+      previousChapterSummary?: unknown;
+    };
+
+    const characterName =
+      typeof body?.characterName === 'string' ? body.characterName.trim().slice(0, 60) : '';
+    const articleNumber = Number(body?.articleNumber ?? body?.chapterNumber);
+    const rawCategory = body?.categoryThai ?? body?.chapterCategory;
+    const categoryThai =
+      typeof rawCategory === 'string' ? rawCategory.trim().slice(0, 80) : '';
+
+    if (!characterName || !Number.isInteger(articleNumber) || articleNumber < 1 || articleNumber > 7) {
+      res.status(400).json({ ok: false, error: 'ข้อมูลตัวละครหรือลำดับบทความไม่ถูกต้อง' });
+      return;
+    }
+
+    const parsedAge = Number(body?.characterAge);
+    const characterAge = Number.isFinite(parsedAge) && parsedAge >= 20 ? Math.min(60, Math.round(parsedAge)) : 23;
+    let profileSummary = '';
+    if (typeof body?.characterProfileSummary === 'string') {
+      profileSummary = body.characterProfileSummary.slice(0, 2200);
+    } else if (body?.characterProfile && typeof body.characterProfile === 'object' && !Array.isArray(body.characterProfile)) {
+      profileSummary = Object.entries(body.characterProfile as Record<string, unknown>)
+        .filter(([, v]) => typeof v === 'string' && v.trim().length > 0)
+        .map(([k, v]) => `${String(k).slice(0, 40)}: ${String(v).trim().slice(0, 220)}`)
+        .join('\n')
+        .slice(0, 2200);
+    }
+    const rawSuggestedTitle = body?.suggestedTitle ?? body?.currentTitle;
+    const suggestedTitle =
+      typeof rawSuggestedTitle === 'string' ? rawSuggestedTitle.trim().slice(0, 140) : '';
+    const rawLocation = body?.location ?? body?.currentLocation;
+    const location =
+      typeof rawLocation === 'string' ? rawLocation.trim().slice(0, 140) : '';
+    const plotGuide =
+      typeof body?.plotGuide === 'string' ? body.plotGuide.trim().slice(0, 1000) : '';
+    const previousChapterSummary =
+      typeof body?.previousChapterSummary === 'string'
+        ? body.previousChapterSummary.trim().slice(0, 600)
+        : '';
+    const rawAvoidTitles = body?.avoidTitles ?? body?.existingTitles;
+    const avoidTitles = Array.isArray(rawAvoidTitles)
+      ? rawAvoidTitles.filter((x): x is string => typeof x === 'string').map((s) => s.slice(0, 100)).slice(0, 25)
+      : [];
+    const rawAvoidLocations = body?.avoidLocations ?? body?.existingLocations;
+    const avoidLocations = Array.isArray(rawAvoidLocations)
+      ? rawAvoidLocations.filter((x): x is string => typeof x === 'string').map((s) => s.slice(0, 100)).slice(0, 20)
+      : [];
+
+    const systemInstruction = [
+      'คุณคือนักเขียนนิยายอนิเมะโรแมนติกสำหรับผู้ใหญ่ (อายุ 20 ปีขึ้นไป) ระดับมืออาชีพ ถ่ายทอดเป็นภาษาไทยล้วนเท่านั้น ห้ามมีภาษาอังกฤษหรือภาษาญี่ปุ่นปนในเนื้อหา',
+      'สไตล์การเขียน: ละเมียดละไม ลึกซึ้งทางอารมณ์ บทสนทนาเป็นธรรมชาติ บรรยายสีหน้า แววตา น้ำเสียง ลมหายใจ จังหวะหัวใจ แรงดึงดูด ความหึงหวง ความเย้ายวนแบบผู้ใหญ่ และความยินยอมพร้อมใจอย่างงดงาม',
+      'ข้อห้ามเด็ดขาด: ห้ามบรรยายกิจกรรมทางเพศหรืออวัยวะเพศอย่างโจ่งแจ้งเด็ดขาด ให้ใช้ภาษาเชิงวรรณศิลป์ โรแมนติก และเย้ายวนในระดับศิลปะนิยายเท่านั้น',
+      'ความยาวเป้าหมาย: เขียนให้สมบูรณ์เต็มอิ่มประมาณ 1,200 ถึง 1,700 คำ (แบ่งย่อหน้าอ่านสบายตา มีบทสนทนาและการบรรยายสลับกันอย่างมีจังหวะ)',
+      'ส่งผลลัพธ์กลับในรูปแบบ JSON ที่ถูกต้องตามโครงสร้างที่กำหนดเท่านั้น',
+    ].join('\n');
+
+    const prompt = [
+      `จงแต่งนิยายภาษาไทยฉบับเต็ม บทที่ ${articleNumber} (${categoryThai}) ของตัวละครหญิงวัยผู้ใหญ่ชื่อ "${characterName}" (อายุ ${characterAge} ปี)`,
+      `ข้อมูลบุคลิกเฉพาะตัวของ ${characterName}:\n${profileSummary}`,
+      suggestedTitle ? `ชื่อเรื่องแนวทาง: ${suggestedTitle}` : '',
+      location ? `ฉากและสถานที่หลักเฉพาะบทนี้: ${location}` : '',
+      plotGuide ? `โครงเรื่องและจุดเปลี่ยนของบทนี้: ${plotGuide}` : '',
+      previousChapterSummary ? `สรุปเหตุการณ์จากบทก่อนหน้าเพื่อความต่อเนื่อง: ${previousChapterSummary}` : '',
+      avoidTitles.length > 0 ? `ห้ามตั้งชื่อเรื่องซ้ำกับรายการนี้: ${avoidTitles.join(' | ')}` : '',
+      avoidLocations.length > 0 ? `ห้ามใช้สถานที่ซ้ำกับรายการนี้: ${avoidLocations.join(' | ')}` : '',
+      'สร้างเรื่องราวที่มีเอกลักษณ์เฉพาะตัวของตัวละครนี้เท่านั้น ใช้คำพูดติดปากและน้ำเสียงเฉพาะของเธอ ปิดท้ายบทอย่างตราตรึงใจ',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        system_instruction: systemInstruction,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: 'ชื่อบทนิยายภาษาไทยที่มีเอกลักษณ์ ไม่ซ้ำใคร' },
+              location: { type: 'string', description: 'ชื่อสถานที่หลักของบทนี้เป็นภาษาไทย' },
+              summary: { type: 'string', description: 'คำโปรยสั้นๆ 1-2 ประโยคภาษาไทย' },
+              content: {
+                type: 'string',
+                description:
+                  'เนื้อหานิยายภาษาไทยฉบับเต็ม ความยาว 1,200-1,700 คำ แบ่งย่อหน้าด้วย \\n\\n',
+              },
+            },
+            required: ['title', 'location', 'summary', 'content'],
+          },
+        },
+      });
+
+      const rawText = interaction.output_text?.trim() || '';
+      if (!rawText) {
+        res.status(502).json({ ok: false, error: 'ระบบปัญญาประดิษฐ์ไม่ได้ส่งเนื้อหากลับมา กรุณาลองใหม่อีกครั้ง' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawText) as {
+        title?: string;
+        location?: string;
+        summary?: string;
+        content?: string;
+      };
+
+      if (!parsed.content || parsed.content.trim().length < 200) {
+        res.status(502).json({ ok: false, error: 'เนื้อหาที่สร้างสั้นเกินไป กรุณาลองสร้างใหม่อีกครั้ง' });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        title: (parsed.title || suggestedTitle || `บทที่ ${articleNumber}`).trim(),
+        location: (parsed.location || location).trim(),
+        summary: (parsed.summary || '').trim(),
+        content: parsed.content.trim(),
+      });
+    } catch (err) {
+      console.error('[/api/novel/generate] Failed to generate chapter:', err);
+      res.status(500).json({
+        ok: false,
+        error: 'ไม่สามารถเชื่อมต่อระบบสร้างนิยายได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง',
+      });
+    }
   });
 
   // Server-side Admin role verification using Firebase ID token
@@ -230,6 +396,7 @@ async function createServer() {
 
     const body = req.body as {
       characterId?: unknown;
+      activeSkillId?: unknown;
       ballsLaunched?: unknown;
       gateEvents?: unknown;
       collectionChannelEvents?: unknown;
@@ -331,8 +498,14 @@ async function createServer() {
             : ev.modeAtHit === 'character_chance'
               ? 1.5
               : 1;
+      const skillScoreMult =
+        body.activeSkillId === 'divine_score'
+          ? 1.5
+          : body.activeSkillId === 'golden_giant'
+            ? 1.25
+            : 1;
       const comboBonus = Math.min(combo - 1, 10) * 5;
-      computedScore += Math.round(basePoints * modeMult) + comboBonus;
+      computedScore += Math.round(basePoints * modeMult * skillScoreMult) + comboBonus;
     }
 
     // Validate bonus challenge completions (bounded by actual bonus/fever/super hits)

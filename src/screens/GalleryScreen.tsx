@@ -101,9 +101,8 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
                 <div className="flex flex-1 flex-col justify-between p-5">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="font-display text-lg font-bold text-white">
-                        {g.name}{' '}
-                        <span className="text-sm font-normal text-zinc-400">{g.japaneseName}</span>
+                      <h2 className="font-plaque text-lg font-normal text-white">
+                        {g.name}
                       </h2>
                       <span className="text-xs font-medium" style={{ color: g.primaryColor }}>
                         {g.element}
@@ -153,7 +152,7 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
               >
                 <div>
                   <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>{item.japaneseTitle}</span>
+                    <span>ตราเกียรติยศ</span>
                     <span
                       className={
                         item.rarity === 'SSR'
@@ -163,7 +162,13 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
                             : 'text-zinc-300'
                       }
                     >
-                      {item.rarity}
+                      {item.rarity === 'SSR'
+                        ? 'ระดับตำนาน'
+                        : item.rarity === 'SR'
+                          ? 'หายากมาก'
+                          : item.rarity === 'Rare'
+                            ? 'หายาก'
+                            : 'ทั่วไป'}
                     </span>
                   </div>
                   <h3 className="font-display mt-2 text-lg font-bold text-white">{item.title}</h3>

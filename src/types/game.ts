@@ -54,6 +54,8 @@ export type ScreenId =
   | 'menu'
   | 'characters'
   | 'gameplay'
+  | 'novel'
+  | 'freegame'
   | 'fever'
   | 'super_fever'
   | 'results'

@@ -149,7 +149,7 @@ export function useArcadeSystems({
     'Ready' | 'Running' | 'Paused' | 'Completed'
   >('Ready');
   const [notificationText, setNotificationText] = useState<string>(
-    'ยินดีต้อนรับเข้าสู่เกม Japanese Beauty Pachinko · พร้อมยิงลูกเหล็ก'
+    'ยินดีต้อนรับสู่ตู้ปาจิงโกะสิบเทพธิดา · พร้อมยิงลูกเหล็กแล้ว'
   );
 
   // Mode D: Bonus Countdown
@@ -183,6 +183,8 @@ export function useArcadeSystems({
   const distanceRef = useRef<number>(0);
   const milestoneIndexRef = useRef<number>(0);
   const autoSpeedRef = useRef<AutoShootSpeed>(autoSpeed);
+  const bonusActiveRef = useRef<boolean>(false);
+  const bonusTimeLeftRef = useRef<number>(0);
 
   useEffect(() => {
     canLaunchRef.current = canLaunch;
@@ -274,41 +276,47 @@ export function useArcadeSystems({
     return () => window.clearInterval(id);
   }, [isGameplayActive, isPaused]);
 
-  // MODE D: Activate Bonus Mode with single-timer guard
+  // MODE D: Activate Bonus Mode with single-timer guard (zero side-effects inside state updaters)
   const activateBonusMode = useCallback(
     (durationSec: number, multiplier: 2 | 3 | 4, reason: string) => {
       const safeDuration = Math.max(5, Math.min(180, Math.round(durationSec)));
       clearBonusTimer();
+      const wasActive = bonusActiveRef.current;
+      bonusActiveRef.current = true;
+      bonusTimeLeftRef.current = safeDuration;
       setBonusActive(true);
       setBonusExpired(false);
-      setBonusMultiplier((prev) => (bonusActive ? (Math.max(prev, multiplier) as 2 | 3 | 4) : multiplier));
+      setBonusMultiplier((prev) => (wasActive ? (Math.max(prev, multiplier) as 2 | 3 | 4) : multiplier));
       setBonusTimeLeftSec(safeDuration);
-      setNotificationText(`โบนัสทำงาน! ตัวคูณ x${multiplier} (${formatMMSS(safeDuration)}) · ${reason}`);
+      setNotificationText(`โบนัสทำงาน! ตัวคูณ ×${multiplier} (${formatMMSS(safeDuration)}) · ${reason}`);
       onBonusTriggeredSoundRef.current?.();
 
       bonusTimerRef.current = window.setInterval(() => {
         if (isPausedRef.current) return;
-        setBonusTimeLeftSec((prev) => {
-          if (prev <= 1) {
-            clearBonusTimer();
-            setBonusActive(false);
-            setBonusExpired(true);
-            setNotificationText('โบนัสหมดเวลาแล้ว (Bonus Expired) · กลับสู่โหมดปกติ');
-            onBonusExpiredSoundRef.current?.();
-            return 0;
-          }
-          return prev - 1;
-        });
+        const nextSec = bonusTimeLeftRef.current - 1;
+        if (nextSec <= 0) {
+          clearBonusTimer();
+          bonusActiveRef.current = false;
+          bonusTimeLeftRef.current = 0;
+          setBonusTimeLeftSec(0);
+          setBonusActive(false);
+          setBonusExpired(true);
+          setNotificationText('โบนัสหมดเวลาแล้ว · กลับสู่โหมดปกติ');
+          onBonusExpiredSoundRef.current?.();
+          return;
+        }
+        bonusTimeLeftRef.current = nextSec;
+        setBonusTimeLeftSec(nextSec);
       }, 1000);
     },
-    [bonusActive, clearBonusTimer]
+    [clearBonusTimer]
   );
 
   // Trigger earned Bonus Charge manually via BONUS button
   const triggerEarnedBonus = useCallback((): boolean => {
     if (bonusActive) {
       setNotificationText(
-        `โหมดโบนัส x${bonusMultiplier} กำลังทำงานอยู่ (เหลือ ${formatMMSS(bonusTimeLeftSec)})`
+        `โหมดโบนัส ×${bonusMultiplier} กำลังทำงานอยู่ (เหลือ ${formatMMSS(bonusTimeLeftSec)})`
       );
       return false;
     }
@@ -655,6 +663,8 @@ export function useArcadeSystems({
     clearShootTimer();
     clearBonusTimer();
     activeShootModeRef.current = null;
+    bonusActiveRef.current = false;
+    bonusTimeLeftRef.current = 0;
     distanceRef.current = 0;
     milestoneIndexRef.current = 0;
     setActiveShootMode(null);

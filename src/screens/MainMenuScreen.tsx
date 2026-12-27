@@ -1,4 +1,5 @@
-import { Lock, Palette, Play, Shield, SlidersHorizontal, Trophy, User } from 'lucide-react';
+import { BookHeart, Lock, Palette, Play, Shield, SlidersHorizontal, Trophy, User } from 'lucide-react';
+import { DigitalLedReadout } from '../components/DigitalScoreBoard';
 import {
   NEON_PALETTES,
   type NeonPaletteDef,
@@ -76,17 +77,18 @@ export function MainMenuScreen({
               ปาจิงโกะญี่ปุ่นระดับพรีเมียม · ระบบคะแนนจำลองเพื่อความบันเทิงเท่านั้น
             </div>
             <h1
-              className="font-display neon-text-flow mt-3 text-balance text-3xl font-extrabold leading-tight sm:text-5xl"
+              className="font-plaque neon-text-flow mt-3 text-balance text-3xl font-normal leading-tight sm:text-5xl"
               style={{
                 backgroundImage: activeNeonPalette.textGradient,
-                filter: `drop-shadow(0 0 16px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.55)')})`,
+                filter: `drop-shadow(0 0 18px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.62)')})`,
               }}
             >
               ห้าเทพธิดา ปาจิงโกะ
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-200 sm:text-base">
               สัมผัสฟิสิกส์ลูกเหล็กสมจริง 10 เทพธิดาพร้อมอัลบั้มภาพ 7 มุมใบหน้าเดิม คันโยกหมุนปรับแรงยิง
-              ใบพัดความเร็วสูง 6 ตัว สกิลตู้ 10 แบบ ป้ายไฟนีออนฉายา 30 แบบ และฉากตู้ปลานีออน 3 มิติ
+              ใบพัดความเร็วสูง 6 ตัว สกิลตู้ 10 แบบ ป้ายฉายาประดับยอดตู้ 30 แบบ โหมดฟีเวอร์ลับเมื่อสะสมเกจครบ 100%
+              และคลังนิยายโรแมนติกผู้ใหญ่ 20+ ครบ 70 บทไม่ซ้ำใคร
             </p>
 
             {/* Active Goddess Quote */}
@@ -100,8 +102,8 @@ export function MainMenuScreen({
               <div className="min-w-0">
                 <div className="text-xs text-zinc-400">
                   เทพธิดาประจำตู้ ·{' '}
-                  <span style={{ color: activeGoddess.primaryColor }} className="font-semibold">
-                    {activeGoddess.name} ({activeGoddess.japaneseName})
+                  <span style={{ color: activeGoddess.primaryColor }} className="font-bold">
+                    {activeGoddess.name} · {activeGoddess.title}
                   </span>
                 </div>
                 <p className="mt-0.5 text-sm text-zinc-100">“{welcomeLine}”</p>
@@ -121,6 +123,17 @@ export function MainMenuScreen({
             >
               <Play className="h-4 w-4 fill-current" />
               เริ่มเล่นตู้ปาจิงโกะ
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('novel')}
+              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border-2 border-fuchsia-400 bg-gradient-to-r from-[#280b3c] to-[#1a0a2e] px-5 py-3 text-sm font-extrabold text-fuchsia-100 transition-transform hover:-translate-y-0.5 hover:text-white active:scale-95 whitespace-nowrap shrink-0"
+              style={{
+                boxShadow: '0 4px 0 #070312, 0 0 20px rgba(232, 121, 249, 0.34)',
+              }}
+            >
+              <BookHeart className="h-4 w-4 text-pink-300" />
+              คลังนิยายโรแมนติก 20+
             </button>
             <button
               type="button"
@@ -168,7 +181,7 @@ export function MainMenuScreen({
                   <div className="font-display truncate text-xs font-bold text-white">
                     {g.name}
                   </div>
-                  <div className="text-[10px] text-zinc-300">{g.japaneseName}</div>
+                  <div className="truncate text-[10px] text-pink-200/85">{g.element}</div>
                 </div>
               </button>
             );
@@ -188,7 +201,7 @@ export function MainMenuScreen({
                   textShadow: `0 0 10px ${WORLD_METADATA[activeWorld].accentColor}99`,
                 }}
               >
-                {WORLD_METADATA[activeWorld].name} ({WORLD_METADATA[activeWorld].japaneseName})
+                {WORLD_METADATA[activeWorld].name}
               </span>
             </div>
             <div className="mt-0.5 text-xs text-zinc-400">
@@ -269,35 +282,40 @@ export function MainMenuScreen({
         </div>
       </section>
 
-      {/* Player Metrics Strip */}
-      <section className="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-pink-400/20 bg-[#0d0719]/82 p-5 backdrop-blur-md sm:grid-cols-4">
-        <div>
+      {/* Player Metrics Strip (Digital Total Score Panel) */}
+      <section className="mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-pink-400/25 bg-[#0d0719]/86 p-5 backdrop-blur-md sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col justify-center rounded-xl border border-white/10 bg-black/35 px-4 py-3">
           <div className="text-xs text-zinc-400">ชื่อผู้เล่น</div>
-          <div className="mt-1 truncate text-base font-semibold text-white">
+          <div className="font-display mt-1 truncate text-lg font-bold text-white">
             {profile.displayName === 'Arcade Guest' ? 'ผู้เล่นทั่วไป' : profile.displayName}
           </div>
-          <div className="mt-0.5 text-xs text-zinc-500">
-            {profile.isGuest ? 'โหมดผู้เล่นทั่วไป' : 'บัญชีคลาวด์เชื่อมต่อแล้ว'}
+          <div className="mt-0.5 text-xs text-emerald-300/90">
+            บันทึกอัตโนมัติในเครื่อง
           </div>
         </div>
-        <div>
-          <div className="text-xs text-zinc-400">คะแนนสะสมทั้งหมด</div>
-          <div className="font-mono-num neon-glow-gold mt-1 text-2xl font-bold text-amber-300">
-            {profile.totalPoints.toLocaleString()}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs text-zinc-400">สถิติสูงสุดต่อรอบ</div>
-          <div className="font-mono-num neon-glow-pink mt-1 text-2xl font-bold text-pink-300">
-            {profile.bestScore.toLocaleString()}
-          </div>
-        </div>
-        <div>
+        <DigitalLedReadout
+          value={profile.totalPoints}
+          label="คะแนนสะสมทั้งหมด"
+          sublabel="แต้ม"
+          color="gold"
+          size="lg"
+          minDigits={7}
+        />
+        <DigitalLedReadout
+          value={profile.bestScore}
+          label="สถิติสูงสุดต่อรอบ"
+          sublabel="แต้ม"
+          color="pink"
+          size="lg"
+          minDigits={6}
+        />
+        <div className="flex flex-col justify-center rounded-xl border border-white/10 bg-black/35 px-4 py-3">
           <div className="text-xs text-zinc-400">ความคืบหน้าปลดล็อก</div>
           <div className="font-mono-num neon-glow-cyan mt-1 text-2xl font-bold text-sky-300">
             {FIVE_GODDESSES.filter((g) => isCharacterEffectivelyUnlocked(g.id, profile)).length}/
             {FIVE_GODDESSES.length} · {profile.unlockedCollectibles.length}/8
           </div>
+          <div className="mt-0.5 text-[11px] text-zinc-400">เทพธิดาและตราเกียรติยศ</div>
         </div>
       </section>
 
@@ -322,7 +340,7 @@ export function MainMenuScreen({
         >
           <div>
             <div className="text-sm font-semibold text-white">โปรไฟล์ผู้เล่น</div>
-            <div className="mt-1 text-xs text-zinc-400">บัญชีคลาวด์และประวัติการเล่น</div>
+            <div className="mt-1 text-xs text-zinc-400">ชื่อผู้เล่น สถิติ และประวัติการเล่น</div>
           </div>
           <User className="h-5 w-5 text-sky-300 shrink-0" />
         </button>
@@ -334,7 +352,7 @@ export function MainMenuScreen({
         >
           <div>
             <div className="text-sm font-semibold text-white">ตั้งค่าตู้ปาจิงโกะ</div>
-            <div className="mt-1 text-xs text-zinc-400">เสียงเพลง เอฟเฟกต์ เสียงพากย์ และไฟ RGB</div>
+            <div className="mt-1 text-xs text-zinc-400">เสียงเพลง เอฟเฟกต์ เสียงพากย์ และไฟหลากสี</div>
           </div>
           <SlidersHorizontal className="h-5 w-5 text-pink-300 shrink-0" />
         </button>

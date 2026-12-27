@@ -11,6 +11,7 @@ interface SettingsScreenProps {
   onTestSfx: () => void;
   onTestVoice: () => void;
   onTestFeverAudio: () => void;
+  onTestSuperFeverCelebration: () => void;
 }
 
 export function SettingsScreen({
@@ -22,6 +23,7 @@ export function SettingsScreen({
   onTestSfx,
   onTestVoice,
   onTestFeverAudio,
+  onTestSuperFeverCelebration,
 }: SettingsScreenProps) {
   const update = (patch: Partial<AudioSettings>) => {
     onChange({ ...settings, ...patch });
@@ -159,18 +161,25 @@ export function SettingsScreen({
           >
             ทดสอบเสียง {character.name}
           </button>
+          <button
+            type="button"
+            onClick={onTestSuperFeverCelebration}
+            className="min-h-[40px] cursor-pointer rounded-xl border border-amber-300/70 bg-amber-400/20 px-4 text-xs font-extrabold text-amber-200 hover:bg-amber-400/30 whitespace-nowrap"
+          >
+            ทดสอบฉลองซูเปอร์ฟีเวอร์สูงสุด
+          </button>
         </div>
       </section>
 
       {/* Visual Lighting & Accessibility */}
       <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-6 shadow-xl">
-        <h2 className="text-base font-semibold text-white">แสงไฟนีออน RGB และแอนิเมชัน</h2>
+        <h2 className="text-base font-semibold text-white">แสงไฟนีออนหลากสีและแอนิเมชัน</h2>
 
         <div className="mt-5 space-y-5">
           <div>
             <div className="flex justify-between text-xs">
               <label htmlFor="lightIntensity" className="font-medium text-zinc-200">
-                ความสว่างแสงนีออน RGB รอบตู้
+                ความสว่างแสงนีออนหลากสีรอบตู้
               </label>
               <span className="font-mono-num text-zinc-400">
                 {Math.round(settings.lightingIntensity * 100)}%

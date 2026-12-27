@@ -343,6 +343,64 @@
         }
       },
       "required": ["uid", "grantedAt"]
+    },
+    "FreeGameHistoryRecord": {
+      "title": "FreeGameHistoryRecord",
+      "description": "Immutable Free Game mini-game completion record keyed by unique roundId.",
+      "type": "object",
+      "properties": {
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "enum": ["lucky_card", "mini_slot", "mystery_box", "lucky_fishing", "lucky_wheel", "perfect_stop"]
+        },
+        "gameTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "points": {
+          "type": "number"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["normal", "good", "great", "jackpot"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roundId",
+        "userId",
+        "gameId",
+        "gameTitle",
+        "points",
+        "tier",
+        "summary",
+        "createdAtMs",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -365,6 +423,10 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Trusted admin role membership records."
+    },
+    "/free_game_history/{recordId}": {
+      "schema": { "$ref": "#/entities/FreeGameHistoryRecord" },
+      "description": "Immutable Free Game mini-game history records owned by userId and keyed by roundId."
     }
   }
 }

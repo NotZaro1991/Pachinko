@@ -23,8 +23,17 @@ export function AnimatedEnvironmentCanvas({
   const renderer2dRef = useRef<EnvironmentRenderer | null>(null);
 
   const [webglFallback, setWebglFallback] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
-  const use3dAquarium = world === 'aquarium' && !webglFallback;
+  useEffect(() => {
+    const checkViewport = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', checkViewport, { passive: true });
+    return () => window.removeEventListener('resize', checkViewport);
+  }, []);
+
+  const use3dAquarium = world === 'aquarium' && !webglFallback && !isMobileViewport;
 
   // Mount Three.js WebGL Neon Aquarium 3D when Aquarium world is active
   useEffect(() => {

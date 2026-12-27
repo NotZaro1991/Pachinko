@@ -268,7 +268,8 @@ export class EnvironmentRenderer {
   }
 
   public resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const isMobile = window.innerWidth < 768;
+    const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     this.width = Math.max(320, window.innerWidth);
     this.height = Math.max(480, window.innerHeight);
     this.canvas.width = Math.floor(this.width * dpr);
@@ -1086,13 +1087,18 @@ export class EnvironmentRenderer {
   public start(): void {
     if (this.rafId !== null) return;
     this.lastTime = performance.now();
+    let lastDrawTime = 0;
     const tick = (now: number) => {
       if (this.destroyed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
-      this.lastTime = now;
-      if (!document.hidden) {
-        this.update(dt);
-        this.render();
+      const minFrameMs = this.width < 768 ? 33 : 0;
+      if (now - lastDrawTime >= minFrameMs) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+        this.lastTime = now;
+        lastDrawTime = now;
+        if (!document.hidden) {
+          this.update(dt);
+          this.render();
+        }
       }
       this.rafId = window.requestAnimationFrame(tick);
     };

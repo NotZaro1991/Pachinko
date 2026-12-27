@@ -2,9 +2,12 @@
 
 @layer base {
   :root {
-    --font-display: 'Noto Sans Thai', 'Cinzel', Georgia, serif;
-    --font-sans: 'Noto Sans Thai', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Prompt', 'Noto Sans Thai', system-ui, sans-serif;
+    --font-plaque: 'Chonburi', 'Prompt', 'Noto Sans Thai', serif;
+    --font-novel: 'Sarabun', 'Noto Sans Thai', system-ui, sans-serif;
+    --font-sans: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-digital: 'Orbitron', 'JetBrains Mono', ui-monospace, monospace;
   }
 
   html, body {
@@ -12,6 +15,12 @@
     background-color: #050508;
     color: #f4f4f8;
     overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  button, [role="button"], input[type="range"] {
+    touch-action: manipulation;
   }
 }
 
@@ -19,9 +28,120 @@
   font-family: var(--font-display);
 }
 
+.font-plaque {
+  font-family: var(--font-plaque);
+}
+
+.font-novel {
+  font-family: var(--font-novel);
+}
+
 .font-mono-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.font-digital {
+  font-family: var(--font-digital);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Special Chamfered Royal Crest Plaque Frame (Top of Pachinko Cabinet) */
+.cabinet-crest-plaque {
+  position: relative;
+  clip-path: polygon(
+    18px 0%,
+    calc(100% - 18px) 0%,
+    100% 50%,
+    calc(100% - 18px) 100%,
+    18px 100%,
+    0% 50%
+  );
+  background: linear-gradient(
+    180deg,
+    #2a1149 0%,
+    #130724 45%,
+    #1e0a36 100%
+  );
+}
+
+.cabinet-crest-outer {
+  position: relative;
+  clip-path: polygon(
+    20px 0%,
+    calc(100% - 20px) 0%,
+    100% 50%,
+    calc(100% - 20px) 100%,
+    20px 100%,
+    0% 50%
+  );
+  padding: 2.5px;
+}
+
+/* Authentic Japanese Pachinko Hall Digital LED Counter Bezel */
+.digital-led-bezel {
+  background: linear-gradient(180deg, #04060d 0%, #090c18 48%, #03050a 100%);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.digital-led-scanlines {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.035) 0px,
+      rgba(255, 255, 255, 0.035) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 42%);
+}
+
+/* Realistic Brushed Brass & Gold Coin Acceptor Hardware Plate */
+.coin-acceptor-plate {
+  background: linear-gradient(
+    180deg,
+    #fef08a 0%,
+    #fbbf24 38%,
+    #f59e0b 78%,
+    #d97706 100%
+  );
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 5px rgba(120, 53, 15, 0.65),
+    0 4px 0 #78350f,
+    0 8px 18px rgba(0, 0, 0, 0.55);
+}
+
+/* Mobile Smooth 60FPS GPU Optimizations */
+@media (max-width: 767px) {
+  .pachinko-stage-perspective {
+    perspective: none !important;
+  }
+
+  .pachinko-cabinet-3d {
+    transform-style: flat !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+
+  .ng-cabinet-solid-shell {
+    box-shadow:
+      inset 0 1px 2px rgba(248, 250, 252, 0.2),
+      0 10px 24px rgba(3, 1, 10, 0.88) !important;
+  }
+
+  .ng-arcade-panel,
+  .ng-arcade-panel-gold {
+    box-shadow: 0 6px 16px rgba(4, 2, 12, 0.65) !important;
+  }
+
+  .animate-neon-sheen,
+  .animate-neon-breathe {
+    animation: none !important;
+  }
 }
 
 /* Cabinet RGB Lighting Animations */
@@ -714,6 +834,84 @@
     0 6px 18px rgba(0, 0, 0, 0.82);
 }
 
+/* ============================================================================
+ * SUPER FEVER MAX-TARGET GRAND CELEBRATION ANIMATIONS (Compositor-Only)
+ * ========================================================================== */
+
+@keyframes superFeverCrestEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translateY(24px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.03) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes superFeverBeamSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes superFeverHaloPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes superFeverFlashDecay {
+  0% {
+    opacity: 0.62;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes superFeverCountdown {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-sf-crest-enter {
+  animation: superFeverCrestEnter 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-sf-beam-spin {
+  animation: superFeverBeamSpin 18s linear infinite;
+}
+
+.animate-sf-halo-pulse {
+  animation: superFeverHaloPulse 1.8s ease-in-out infinite;
+}
+
+.animate-sf-flash {
+  animation: superFeverFlashDecay 750ms ease-out forwards;
+}
+
+.animate-sf-countdown {
+  transform-origin: left center;
+  animation: superFeverCountdown 6200ms linear forwards;
+}
+
 /* User-Controlled Reduce Motion Override */
 .reduce-motion .neon-text-flow,
 .reduce-motion .animate-rgb-flow,
@@ -739,7 +937,11 @@
 .reduce-motion .animate-credit-float,
 .reduce-motion .animate-cabinet-shake-light,
 .reduce-motion .animate-cabinet-shake-heavy,
-.reduce-motion .animate-multiplier-smooth {
+.reduce-motion .animate-multiplier-smooth,
+.reduce-motion .animate-sf-crest-enter,
+.reduce-motion .animate-sf-beam-spin,
+.reduce-motion .animate-sf-halo-pulse,
+.reduce-motion .animate-sf-flash {
   animation: none !important;
   transition-duration: 0.01ms !important;
 }
@@ -769,7 +971,11 @@
   .animate-credit-float,
   .animate-cabinet-shake-light,
   .animate-cabinet-shake-heavy,
-  .animate-multiplier-smooth {
+  .animate-multiplier-smooth,
+  .animate-sf-crest-enter,
+  .animate-sf-beam-spin,
+  .animate-sf-halo-pulse,
+  .animate-sf-flash {
     animation: none !important;
   }
 }

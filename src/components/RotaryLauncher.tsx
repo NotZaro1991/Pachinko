@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Coins, Fan, Flag, Loader2, Play, RotateCcw, Square } from 'lucide-react';
 import type { RoundState } from '../game/cabinets/types';
 import type { GoddessCharacter } from '../types/game';
+import { DigitalLedReadout } from './DigitalScoreBoard';
+
+export const BALLS_PER_COIN = 10;
 
 interface RotaryLauncherProps {
   character: GoddessCharacter;
@@ -13,27 +16,25 @@ interface RotaryLauncherProps {
   ballsLaunched: number;
   activeBalls: number;
   coinsInserted: number;
-  ballsPerCoin: number;
   releaseCount: number;
   queuedReleaseBalls: number;
   windmillSpeed: number;
   rapidFireActive?: boolean;
+  lowLightMode?: boolean;
   roundState: RoundState;
   disabled: boolean;
-  onInsertCoin: () => void;
-  onBallsPerCoinChange: (count: number) => void;
+  onInsertCoins: (coinCount: number) => void;
   onReleaseCountChange: (count: number) => void;
   onReleaseBatch: (count: number) => void;
   onStopReleaseBatch: () => void;
   onWindmillSpeedChange: (speed: number) => void;
-  onRefillTray: () => void;
   onFinishSession: () => void;
 }
 
 const MIN_POWER = 30;
 const MAX_POWER = 100;
-const COIN_BALL_PRESETS = [10, 25, 50, 100, 200];
-const RELEASE_PRESETS = [1, 5, 10, 25, 50, 100];
+const QUICK_COIN_PRESETS = [1, 3, 5, 10] as const;
+const RELEASE_PRESETS = [1, 5, 10, 25, 50];
 
 export function RotaryLauncher({
   character,
@@ -45,20 +46,18 @@ export function RotaryLauncher({
   ballsLaunched,
   activeBalls,
   coinsInserted,
-  ballsPerCoin,
   releaseCount,
   queuedReleaseBalls,
   windmillSpeed,
   rapidFireActive = false,
+  lowLightMode = false,
   roundState,
   disabled,
-  onInsertCoin,
-  onBallsPerCoinChange,
+  onInsertCoins,
   onReleaseCountChange,
   onReleaseBatch,
   onStopReleaseBatch,
   onWindmillSpeedChange,
-  onRefillTray,
   onFinishSession,
 }: RotaryLauncherProps) {
   const isSettlingRound = roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING';
@@ -69,9 +68,11 @@ export function RotaryLauncher({
   const [coinAnimating, setCoinAnimating] = useState(false);
   const [coinAnimKey, setCoinAnimKey] = useState(0);
   const [creditPopText, setCreditPopText] = useState<string | null>(null);
+  const [chuteDispensing, setChuteDispensing] = useState(false);
   const coinLockUntilRef = useRef<number>(0);
   const coinTimerRef = useRef<number | null>(null);
   const creditPopTimerRef = useRef<number | null>(null);
+  const chuteTimerRef = useRef<number | null>(null);
   const launchIntervalRef = useRef<number | null>(null);
   const onLaunchRef = useRef(onLaunch);
   const remainingBallsRef = useRef(remainingBalls);
@@ -89,16 +90,13 @@ export function RotaryLauncher({
 
   useEffect(() => {
     return () => {
-      if (coinTimerRef.current !== null) {
-        window.clearTimeout(coinTimerRef.current);
-      }
-      if (creditPopTimerRef.current !== null) {
-        window.clearTimeout(creditPopTimerRef.current);
-      }
+      if (coinTimerRef.current !== null) window.clearTimeout(coinTimerRef.current);
+      if (creditPopTimerRef.current !== null) window.clearTimeout(creditPopTimerRef.current);
+      if (chuteTimerRef.current !== null) window.clearTimeout(chuteTimerRef.current);
     };
   }, []);
 
-  // Stable continuous firing while holding Launch button or Spacebar (Bug Fix: zero interval churn!)
+  // Stable continuous firing while holding Launch button or Spacebar
   useEffect(() => {
     if (!holdingLaunch || launchDisabled || remainingBallsRef.current <= 0) {
       if (launchIntervalRef.current !== null) {
@@ -151,11 +149,17 @@ export function RotaryLauncher({
       }
     };
 
+    const onBlur = () => {
+      setHoldingLaunch(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
   }, [launchDisabled, power, onPowerChange]);
 
@@ -197,30 +201,27 @@ export function RotaryLauncher({
     }
   };
 
-  const handleCoinSlotClick = () => {
+  const triggerInsertCoins = (coinCount: number) => {
     if (launchDisabled) return;
     const now = performance.now();
-    // Anti-duplicate-credit debounce lock (320ms) prevents accidental double-click crediting
+    // Realistic coin acceptor mechanical debounce (260ms)
     if (now < coinLockUntilRef.current) return;
-    coinLockUntilRef.current = now + 320;
+    coinLockUntilRef.current = now + 260;
 
-    onInsertCoin();
+    const addedBalls = coinCount * BALLS_PER_COIN;
+    onInsertCoins(coinCount);
     setCoinAnimKey((k) => k + 1);
     setCoinAnimating(true);
-    setCreditPopText(`+${ballsPerCoin} ลูก`);
+    setChuteDispensing(true);
+    setCreditPopText(`+${coinCount} เหรียญ → +${addedBalls} ลูก`);
 
-    if (coinTimerRef.current !== null) {
-      window.clearTimeout(coinTimerRef.current);
-    }
-    if (creditPopTimerRef.current !== null) {
-      window.clearTimeout(creditPopTimerRef.current);
-    }
-    coinTimerRef.current = window.setTimeout(() => {
-      setCoinAnimating(false);
-    }, 480);
-    creditPopTimerRef.current = window.setTimeout(() => {
-      setCreditPopText(null);
-    }, 900);
+    if (coinTimerRef.current !== null) window.clearTimeout(coinTimerRef.current);
+    if (creditPopTimerRef.current !== null) window.clearTimeout(creditPopTimerRef.current);
+    if (chuteTimerRef.current !== null) window.clearTimeout(chuteTimerRef.current);
+
+    coinTimerRef.current = window.setTimeout(() => setCoinAnimating(false), 480);
+    chuteTimerRef.current = window.setTimeout(() => setChuteDispensing(false), 680);
+    creditPopTimerRef.current = window.setTimeout(() => setCreditPopText(null), 1050);
   };
 
   const powerNorm = (power - MIN_POWER) / (MAX_POWER - MIN_POWER);
@@ -234,12 +235,12 @@ export function RotaryLauncher({
         : 'ปีกขวา · ช่องโบนัส';
 
   const isReleasingBatch = queuedReleaseBalls > 0;
-  const upperTrayVisualBalls = Math.min(18, Math.max(0, Math.ceil(remainingBalls / 3)));
-  const lowerHopperVisualBalls = Math.min(28, Math.max(6, Math.min(28, ballsLaunched + 8)));
+  const upperTrayVisualBalls = Math.min(20, Math.max(0, Math.ceil(remainingBalls / 2)));
+  const lowerHopperVisualBalls = Math.min(24, Math.max(6, Math.min(24, ballsLaunched + 6)));
 
   return (
     <div className="relative mx-auto -mt-[4px] w-full max-w-[680px] select-none xl:max-w-[720px]">
-      {/* 2.5D Lower Console Side-Housing Continuation (Matches Upper Cabinet Side Depth) */}
+      {/* 2.5D Lower Console Side-Housing Continuation */}
       <div
         aria-hidden="true"
         className={`pachinko-side-housing pointer-events-none absolute top-0 -right-[22px] bottom-[22px] hidden w-[26px] rounded-br-[24px] border-b-2 border-r-2 border-purple-200/40 transition-all duration-500 sm:block ${
@@ -247,25 +248,31 @@ export function RotaryLauncher({
         }`}
       />
 
-      {/* Sculpted Solid Obsidian-Purple Lower Cabinet Console Deck (Seamlessly Fused to Playfield) */}
-      <div className="ng-cabinet-solid-shell overflow-hidden rounded-t-none rounded-b-[30px] border-t-0 p-[6px] sm:rounded-b-[36px] sm:p-[7px]">
-        <div className="space-y-3 rounded-b-[24px] bg-gradient-to-b from-[#140a26] via-[#0e081b] to-[#080511] p-3 sm:rounded-b-[30px] sm:p-4">
-          {/* UPPER CHROME CONSOLE DECK: Steel Ball Tray (Left) + Glowing CHANCE Button (Center) + Chrome Rotary Handle (Right) */}
-          <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
-            {/* LEFT: Upper Chrome Steel Ball Tray (上皿) with Realistic Visible Steel Balls */}
+      {/* Sculpted Solid Obsidian-Purple Lower Cabinet Console Deck */}
+      <div className="ng-cabinet-solid-shell overflow-hidden rounded-t-none rounded-b-[26px] border-t-0 p-[5px] sm:rounded-b-[36px] sm:p-[7px]">
+        <div className="space-y-3 rounded-b-[21px] bg-gradient-to-b from-[#140a26] via-[#0e081b] to-[#080511] p-2.5 sm:rounded-b-[30px] sm:p-4">
+          {/* UPPER CHROME CONSOLE DECK: Digital Steel Ball Tray + CHANCE Button + Chrome Rotary Handle */}
+          <div className="grid grid-cols-1 items-center gap-3.5 sm:grid-cols-12">
+            {/* LEFT: Upper Chrome Steel Ball Tray with Digital LED Counter */}
             <div className="flex flex-col gap-2 sm:col-span-4">
-              <div className="pachinko-chrome-bezel rounded-2xl p-[2.5px]">
+              <div className="pachinko-chrome-bezel rounded-2xl p-[2px]">
                 <div className="rounded-[13px] bg-gradient-to-b from-[#090b12] via-[#121622] to-[#07090f] p-2.5 shadow-inner">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-[11px] font-semibold text-zinc-300">ถาดลูกเหล็กบน</span>
-                    <span className="font-mono-num text-xl font-extrabold text-white">
-                      {remainingBalls}
-                    </span>
-                  </div>
+                  <DigitalLedReadout
+                    value={remainingBalls}
+                    label="ถาดลูกเหล็กบน"
+                    sublabel="ลูก"
+                    color={remainingBalls > 0 ? 'cyan' : 'rose'}
+                    size="md"
+                    minDigits={4}
+                    lowLightMode={lowLightMode}
+                  />
+
                   {/* Visual Gleaming Chrome Steel Balls sitting inside Upper Tray */}
                   <div
                     aria-hidden="true"
-                    className="mt-2 flex min-h-[30px] flex-wrap content-center items-center gap-1 rounded-lg border border-white/10 bg-black/75 px-2 py-1.5 shadow-inner"
+                    className={`mt-2 flex min-h-[28px] flex-wrap content-center items-center gap-1 rounded-lg border bg-black/75 px-2 py-1.5 shadow-inner transition-colors duration-200 ${
+                      chuteDispensing ? 'border-amber-300/70 bg-amber-950/25' : 'border-white/10'
+                    }`}
                   >
                     {upperTrayVisualBalls > 0 ? (
                       Array.from({ length: upperTrayVisualBalls }).map((_, i) => (
@@ -275,7 +282,9 @@ export function RotaryLauncher({
                         />
                       ))
                     ) : (
-                      <span className="text-[10px] text-amber-300/90">ถาดว่าง — หยอดเหรียญหรือเติมลูก</span>
+                      <span className="text-[10px] font-semibold text-amber-300/95">
+                        ถาดว่าง — หยอด 1 เหรียญ (+10 ลูก)
+                      </span>
                     )}
                   </div>
                   <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
@@ -289,21 +298,22 @@ export function RotaryLauncher({
                 </div>
               </div>
 
-              {/* Dual-Zone Electric Blue/Cyan Accent LED Strip (Matches Reference Photo Left Deck) */}
               <div
                 aria-hidden="true"
-                className="h-2 w-full rounded-full"
+                className="hidden h-2 w-full rounded-full sm:block"
                 style={{
                   background:
                     'linear-gradient(90deg, rgba(56,189,248,0.2), #38bdf8, #e0f2fe, #818cf8, rgba(129,140,248,0.15))',
-                  boxShadow: '0 0 14px rgba(56,189,248,0.85), 0 0 26px rgba(129,140,248,0.55)',
+                  boxShadow: lowLightMode
+                    ? 'none'
+                    : '0 0 12px rgba(56,189,248,0.72), 0 0 20px rgba(129,140,248,0.4)',
                 }}
               />
             </div>
 
-            {/* CENTER: Iconic Big Illuminated Translucent CHANCE Push Button (チャンスボタン) */}
+            {/* CENTER: Big Illuminated CHANCE Push Button (Thumb-Friendly Touch) */}
             <div className="flex flex-col items-center justify-center gap-2 sm:col-span-4">
-              <div className="pachinko-chrome-bezel rounded-full p-[6px] shadow-[0_10px_28px_rgba(0,0,0,0.85)]">
+              <div className="pachinko-chrome-bezel rounded-full p-[6px] shadow-[0_10px_24px_rgba(0,0,0,0.85)]">
                 {remainingBalls > 0 ? (
                   <button
                     type="button"
@@ -315,8 +325,8 @@ export function RotaryLauncher({
                     onPointerUp={() => setHoldingLaunch(false)}
                     onPointerLeave={() => setHoldingLaunch(false)}
                     onPointerCancel={() => setHoldingLaunch(false)}
-                    aria-label="ปุ่ม CHANCE กดค้างเพื่อยิงลูกเหล็ก"
-                    className={`animate-chance-dome relative flex h-24 w-24 cursor-pointer touch-none flex-col items-center justify-center rounded-full border-2 border-white/80 transition-transform duration-100 active:scale-95 disabled:opacity-45 sm:h-26 sm:w-26 ${
+                    aria-label="ปุ่มยิงต่อเนื่อง กดค้างเพื่อยิงลูกเหล็ก"
+                    className={`animate-chance-dome relative flex h-26 w-26 cursor-pointer touch-none flex-col items-center justify-center rounded-full border-2 border-white/80 transition-transform duration-100 active:scale-95 disabled:opacity-45 sm:h-26 sm:w-26 ${
                       holdingLaunch ? 'scale-95 brightness-125' : 'hover:scale-[1.03]'
                     }`}
                     style={{
@@ -325,16 +335,15 @@ export function RotaryLauncher({
                         : 'radial-gradient(circle at 38% 28%, #ffffff 0%, #e9d5ff 32%, #a855f7 72%, #3b0764 100%)',
                     }}
                   >
-                    {/* Inner Crystal Dome Highlight */}
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute top-1.5 h-6 w-14 rounded-full bg-white/55 blur-[2px]"
                     />
                     <span
-                      className="relative z-10 text-base font-black tracking-wider text-indigo-950 sm:text-lg"
+                      className="font-plaque relative z-10 text-lg font-normal tracking-wide text-indigo-950 sm:text-xl"
                       style={{ textShadow: '0 1px 0 rgba(255,255,255,0.85)' }}
                     >
-                      CHANCE
+                      ยิงเลย
                     </span>
                     <span className="relative z-10 mt-0.5 text-[10px] font-extrabold text-indigo-950/90">
                       {holdingLaunch
@@ -348,22 +357,22 @@ export function RotaryLauncher({
                   <button
                     type="button"
                     disabled={launchDisabled}
-                    onClick={onRefillTray}
-                    className="animate-chance-dome flex h-24 w-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-full border-2 border-amber-200 bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 text-zinc-950 shadow-xl transition-transform active:scale-95 disabled:opacity-45 sm:h-26 sm:w-26"
+                    onClick={() => triggerInsertCoins(1)}
+                    className="animate-chance-dome flex h-26 w-26 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-full border-2 border-amber-200 bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 text-zinc-950 shadow-xl transition-transform active:scale-95 disabled:opacity-45"
                   >
                     <RotateCcw className="h-5 w-5" />
-                    <span className="text-xs font-black">เติมลูกเหล็ก</span>
+                    <span className="text-xs font-black">หยอด 1 เหรียญ</span>
+                    <span className="font-mono-num text-[10px] font-extrabold">+10 ลูก</span>
                   </button>
                 )}
               </div>
 
               <div className="text-center text-[11px] text-zinc-400">
-                กดปุ่ม <strong className="text-pink-200">CHANCE</strong> ค้าง หรือกด{' '}
-                <strong className="text-zinc-200">Spacebar</strong>
+                กดปุ่ม <strong className="text-pink-200">ยิงเลย</strong> ค้างเพื่อยิงต่อเนื่อง
               </div>
             </div>
 
-            {/* RIGHT: Authentic Brushed-Chrome Circular Pachinko Rotary Handle (ハンドル) */}
+            {/* RIGHT: Authentic Brushed-Chrome Circular Pachinko Rotary Handle */}
             <div className="flex flex-col items-center gap-2 sm:col-span-4">
               <div className="flex items-center gap-3">
                 <div
@@ -381,8 +390,8 @@ export function RotaryLauncher({
                   className="pachinko-chrome-bezel relative flex h-24 w-24 cursor-grab touch-none items-center justify-center rounded-full p-[5px] shadow-2xl active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400 sm:h-26 sm:w-26"
                   style={{
                     boxShadow: dragging
-                      ? `0 0 28px ${character.accentGlow}, 0 8px 24px rgba(0,0,0,0.85)`
-                      : '0 8px 24px rgba(0,0,0,0.85)',
+                      ? `0 0 24px ${character.accentGlow}, 0 8px 20px rgba(0,0,0,0.85)`
+                      : '0 8px 20px rgba(0,0,0,0.85)',
                   }}
                 >
                   <div className="relative flex h-full w-full items-center justify-center rounded-full bg-zinc-950/90">
@@ -413,7 +422,6 @@ export function RotaryLauncher({
                       />
                     </svg>
 
-                    {/* Brushed Mirror-Chrome Pachinko Handle Cap */}
                     <div
                       className="pachinko-chrome-handle relative flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/60 sm:h-[74px] sm:w-[74px]"
                       style={{
@@ -427,7 +435,7 @@ export function RotaryLauncher({
                         className="absolute top-1.5 h-3.5 w-1.5 rounded-full"
                         style={{
                           backgroundColor: character.primaryColor,
-                          boxShadow: `0 0 10px ${character.primaryColor}`,
+                          boxShadow: `0 0 8px ${character.primaryColor}`,
                         }}
                       />
                       <div className="h-7 w-7 rounded-full border border-white/60 bg-gradient-to-br from-white via-zinc-300 to-zinc-600 shadow-inner" />
@@ -435,7 +443,7 @@ export function RotaryLauncher({
                   </div>
                 </div>
 
-                <div className="min-w-[84px] text-left">
+                <div className="min-w-[92px] text-left">
                   <div className="font-mono-num text-sm font-extrabold text-white">
                     แรงยิง {power}%
                   </div>
@@ -449,195 +457,142 @@ export function RotaryLauncher({
                     value={power}
                     onChange={(e) => onPowerChange(Number(e.target.value))}
                     aria-label="ปรับระดับแรงยิงละเอียด"
-                    className="mt-2 h-2 w-24 cursor-pointer touch-none accent-pink-500"
+                    className="mt-2 h-2.5 w-24 cursor-pointer touch-none accent-pink-500"
                   />
                 </div>
               </div>
 
-              {/* Dual-Zone Hot Pink/Magenta Accent LED Strip (Matches Reference Photo Right Deck) */}
               <div
                 aria-hidden="true"
-                className="h-2 w-full rounded-full"
+                className="hidden h-2 w-full rounded-full sm:block"
                 style={{
                   background:
                     'linear-gradient(90deg, rgba(244,114,182,0.18), #ff2e97, #fbcfe8, #ec4899, rgba(236,72,153,0.18))',
-                  boxShadow: '0 0 14px rgba(255,46,151,0.88), 0 0 26px rgba(236,72,153,0.55)',
+                  boxShadow: lowLightMode
+                    ? 'none'
+                    : '0 0 12px rgba(255,46,151,0.75), 0 0 22px rgba(236,72,153,0.45)',
                 }}
               />
             </div>
           </div>
 
-          {/* LOWER CHROME HOPPER DECK: Speaker Grille + Gleaming Lower Ball Bin + Finish Action */}
-          <div className="grid grid-cols-12 items-center gap-2.5 pt-1">
-            <div className="pachinko-chrome-bezel col-span-3 hidden rounded-2xl p-[2px] sm:block">
-              <div className="pachinko-speaker-mesh h-12 rounded-[14px]" />
-            </div>
-
-            <div className="pachinko-chrome-bezel col-span-12 rounded-2xl p-[2.5px] sm:col-span-6">
-              <div className="relative overflow-hidden rounded-[13px] bg-gradient-to-b from-[#07080d] to-[#111521] px-3 py-2 shadow-inner">
-                <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-400">
-                  <span>ถาดเก็บลูกเหล็กล่าง (下皿)</span>
-                  <span className="font-mono-num text-zinc-300">
-                    สะสม {ballsLaunched} ลูก
-                  </span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="mt-1.5 flex flex-wrap items-center justify-center gap-1"
-                >
-                  {Array.from({ length: lowerHopperVisualBalls }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className="pachinko-steel-ball h-2.5 w-2.5 rounded-full opacity-90"
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="col-span-12 flex items-center justify-end sm:col-span-3">
-              <button
-                type="button"
-                onClick={onFinishSession}
-                disabled={ballsLaunched === 0 || isSettlingRound}
-                className={`flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-70 whitespace-nowrap ${
-                  isSettlingRound
-                    ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
-                    : 'border-white/20 bg-white/8 text-zinc-100 hover:bg-white/15 disabled:opacity-40'
-                }`}
-              >
-                {isSettlingRound ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
-                    {roundState === 'SCORING'
-                      ? 'กำลังคำนวณคะแนน...'
-                      : `รอลูกจบ (${activeBalls})`}
-                  </>
-                ) : (
-                  <>
-                    <Flag className="h-3.5 w-3.5 text-amber-300" />
-                    จบเกมและสรุปผล
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* SERVICE DRAWER: Virtual Arcade Coin Slot + Configurable Steel Ball Release + 6 Fast Windmills */}
+          {/* ================================================================
+              REALISTIC JAPANESE COIN ACCEPTOR (1 เหรียญ = 10 ลูกเหล็ก) + RELEASE CONTROLS
+             ================================================================ */}
           <div className="grid grid-cols-1 gap-3 border-t border-white/12 pt-3 md:grid-cols-12">
-            {/* ช่องหยอดเหรียญเสมือน (Digital Coin Acceptor พร้อมเหรียญทองหมุน 3 มิติ) */}
-            <div className="relative flex flex-col justify-between gap-2.5 rounded-xl border border-amber-400/35 bg-gradient-to-b from-[#1a0f2b]/95 to-[#120a1f]/95 p-3 shadow-inner md:col-span-5">
+            {/* AUTHENTIC PHYSICAL COIN SLOT HARDWARE (Strictly 1 Coin = 10 Steel Balls) */}
+            <div className="relative flex flex-col justify-between gap-2.5 rounded-2xl border-2 border-amber-400/45 bg-gradient-to-b from-[#1e1233] via-[#130b24] to-[#0a0616] p-3 shadow-inner md:col-span-6">
+              {/* Floating Credit Pop Notification */}
               {creditPopText && (
                 <div
                   key={`pop-${coinAnimKey}`}
                   aria-live="polite"
-                  className="animate-credit-float pointer-events-none absolute right-4 -top-2 z-20 rounded-md border border-amber-300/70 bg-amber-400/95 px-2 py-0.5 font-mono-num text-xs font-black text-zinc-950 shadow-[0_0_18px_rgba(251,191,36,0.9)]"
+                  className="animate-credit-float pointer-events-none absolute right-3 -top-3 z-20 rounded-lg border border-amber-200 bg-amber-400 px-2.5 py-1 font-mono-num text-xs font-black text-zinc-950 shadow-[0_0_18px_rgba(251,191,36,0.85)]"
                 >
                   {creditPopText}
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
-                    <span>ช่องหยอดเหรียญจำลอง</span>
+              {/* Header + Realistic Brushed-Steel Coin Acceptor Plate */}
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-200">
+                    <span>ช่องหยอดเหรียญตู้เกม</span>
                     {remainingBalls <= 0 && (
-                      <span className="text-[10px] font-extrabold text-rose-300">
-                        · เติมเพื่อเล่นต่อ
-                      </span>
+                      <span className="text-[10px] font-black text-rose-300">· กรุณาหยอดเหรียญ</span>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-zinc-300">
-                    เครดิตที่หยอด{' '}
-                    <strong className="font-mono-num text-amber-300">{coinsInserted}</strong> เหรียญ
-                    <span aria-hidden="true"> · </span>
-                    <span className="font-mono-num text-emerald-300">+{ballsPerCoin} ลูก/เหรียญ</span>
+                  <div className="mt-0.5 text-[11px] font-bold text-emerald-300">
+                    อัตราจริง 1 เหรียญ = 10 ลูกเหล็ก
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-300">
+                    <span>
+                      หยอดแล้ว{' '}
+                      <strong className="font-mono-num text-amber-300">{coinsInserted}</strong>{' '}
+                      เหรียญ
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num text-zinc-400">
+                      {(coinsInserted * BALLS_PER_COIN).toLocaleString()} ลูก
+                    </span>
                   </div>
                 </div>
 
+                {/* Tactile Physical Coin Slot Button (Tap to Drop 1 Coin = +10 Steel Balls) */}
                 <button
                   type="button"
                   disabled={launchDisabled}
-                  onClick={handleCoinSlotClick}
-                  className={`group relative flex min-h-[46px] cursor-pointer items-center gap-2.5 overflow-visible rounded-xl border px-3.5 py-2 text-xs font-black text-zinc-950 shadow-lg transition-all active:scale-95 disabled:opacity-40 whitespace-nowrap shrink-0 ${
+                  onClick={() => triggerInsertCoins(1)}
+                  className={`coin-acceptor-plate group relative flex min-h-[58px] cursor-pointer touch-manipulation items-center gap-2.5 rounded-xl border-2 px-3 py-2 text-left transition-transform active:scale-95 disabled:opacity-45 shrink-0 ${
                     remainingBalls <= 0
-                      ? 'border-amber-200 bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 shadow-[0_0_22px_rgba(251,191,36,0.72)]'
-                      : 'border-amber-300/70 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 hover:brightness-110'
+                      ? 'border-amber-200 shadow-[0_0_22px_rgba(251,191,36,0.6)]'
+                      : 'border-amber-300/75 hover:brightness-110'
                   }`}
                 >
-                  {/* Illuminated Metallic Digital Coin Slot Bezel + Spinning Gold Coin */}
+                  {/* Vertical Recessed Metal Coin Entry Slit + Animated Gold Coin Drop */}
                   <span
                     aria-hidden="true"
-                    className="relative flex h-8 w-4 items-center justify-center rounded-[5px] border border-amber-200/70 bg-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]"
+                    className="relative flex h-10 w-5 shrink-0 items-center justify-center rounded-md border border-zinc-400/80 bg-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]"
                   >
                     <span
-                      className={`block h-5 w-[3px] rounded-full transition-colors duration-200 ${
+                      className={`block h-6 w-[3.5px] rounded-full transition-all duration-150 ${
                         coinAnimating
-                          ? 'bg-amber-300 shadow-[0_0_10px_#fde047]'
-                          : 'bg-amber-500/75'
+                          ? 'bg-amber-300 shadow-[0_0_12px_#fde047]'
+                          : 'bg-amber-500/80'
                       }`}
                     />
                     {coinAnimating && (
                       <span
                         key={`coin-${coinAnimKey}`}
-                        className="animate-coin-spin-drop pointer-events-none absolute left-1/2 top-1/2 flex h-5 w-5 items-center justify-center rounded-full border border-amber-100 bg-gradient-to-br from-yellow-100 via-amber-400 to-amber-700 text-[9px] font-black text-amber-950 shadow-[0_0_14px_rgba(251,191,36,0.95)]"
+                        className="animate-coin-spin-drop pointer-events-none absolute left-1/2 top-1/2 flex h-6 w-6 items-center justify-center rounded-full border border-amber-100 bg-gradient-to-br from-yellow-100 via-amber-400 to-amber-700 text-[9px] font-black text-amber-950 shadow-[0_0_14px_rgba(251,191,36,0.95)]"
                       >
-                        ¥
+                        ทอง
                       </span>
                     )}
                   </span>
-                  <div className="flex flex-col items-start leading-tight">
-                    <span className="flex items-center gap-1">
+
+                  <div className="flex flex-col leading-tight">
+                    <span className="flex items-center gap-1 text-xs font-black text-zinc-950">
                       <Coins className="h-3.5 w-3.5 shrink-0" />
-                      หยอดเหรียญ
+                      หยอด 1 เหรียญ
                     </span>
-                    <span className="font-mono-num text-[10px] font-bold text-amber-950/85">
-                      +{ballsPerCoin} ลูกเหล็ก
+                    <span className="font-mono-num mt-0.5 text-[11px] font-extrabold text-amber-950">
+                      รับ +10 ลูกเหล็ก
                     </span>
                   </div>
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] text-zinc-400">ลูก/เหรียญ:</span>
-                {COIN_BALL_PRESETS.map((n) => (
+              {/* Quick Multi-Coin Buttons (All Strictly 1 Coin = 10 Balls) */}
+              <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                {QUICK_COIN_PRESETS.map((coins) => (
                   <button
-                    key={n}
+                    key={coins}
                     type="button"
-                    onClick={() => onBallsPerCoinChange(n)}
-                    className={`min-h-[26px] cursor-pointer rounded-md px-2 py-0.5 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      ballsPerCoin === n
-                        ? 'bg-amber-400 text-zinc-950'
-                        : 'bg-white/8 text-zinc-300 hover:bg-white/15'
-                    }`}
+                    disabled={launchDisabled}
+                    onClick={() => triggerInsertCoins(coins)}
+                    className="flex min-h-[40px] cursor-pointer touch-manipulation flex-col items-center justify-center rounded-lg border border-amber-400/35 bg-[#1b1130] px-1.5 py-1 transition-all hover:border-amber-300 hover:bg-amber-500/20 active:scale-95 disabled:opacity-45"
                   >
-                    {n}
+                    <span className="font-mono-num text-[11px] font-extrabold text-amber-200">
+                      +{coins} เหรียญ
+                    </span>
+                    <span className="font-mono-num text-[10px] font-semibold text-emerald-300">
+                      {coins * BALLS_PER_COIN} ลูก
+                    </span>
                   </button>
                 ))}
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={ballsPerCoin}
-                  onChange={(e) => {
-                    const v = Math.max(1, Math.min(500, Number(e.target.value) || 1));
-                    onBallsPerCoinChange(v);
-                  }}
-                  aria-label="กำหนดจำนวนลูกเหล็กต่อเหรียญเอง"
-                  className="font-mono-num h-7 w-14 rounded-md border border-white/15 bg-zinc-950 px-1.5 text-center text-xs text-white focus:border-amber-400 focus:outline-none"
-                />
               </div>
             </div>
 
-            {/* กำหนดจำนวนปล่อยลูกเหล็กในตู้ + ความเร็วใบพัด 6 ตัว */}
-            <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-cyan-400/25 bg-[#150c24]/85 p-3 md:col-span-7">
+            {/* Batch Steel Ball Release + Windmill Speed + Finish Session */}
+            <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-cyan-400/25 bg-[#140c24] p-3 md:col-span-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-cyan-200">
-                    กำหนดจำนวนปล่อยลูกเหล็กในตู้
+                    ปล่อยลูกเหล็กอัตโนมัติ & ใบพัด
                   </div>
                   <div className="text-[11px] text-zinc-400">
-                    ปล่อยต่อเนื่องอัตโนมัติ หรือปรับความเร็วใบพัดตีลูกเหล็ก 6 ตัว
+                    เลือกจำนวนยิงชุดหรือปรับความเร็วใบพัด 6 ตัว
                   </div>
                 </div>
 
@@ -645,7 +600,7 @@ export function RotaryLauncher({
                   <button
                     type="button"
                     onClick={onStopReleaseBatch}
-                    className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-rose-400/60 bg-rose-500/25 px-3 py-2 text-xs font-bold text-rose-100 transition-colors hover:bg-rose-500/35 whitespace-nowrap shrink-0"
+                    className="flex min-h-[42px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-rose-400/60 bg-rose-500/25 px-3 py-2 text-xs font-bold text-rose-100 transition-colors hover:bg-rose-500/35 whitespace-nowrap shrink-0"
                   >
                     <Square className="h-3.5 w-3.5 fill-current" />
                     หยุดปล่อย ({queuedReleaseBalls})
@@ -655,7 +610,7 @@ export function RotaryLauncher({
                     type="button"
                     disabled={launchDisabled || remainingBalls <= 0}
                     onClick={() => onReleaseBatch(releaseCount)}
-                    className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-3 py-2 text-xs font-bold text-zinc-950 shadow-md transition-transform active:scale-95 disabled:opacity-40 whitespace-nowrap shrink-0"
+                    className="flex min-h-[42px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-3.5 py-2 text-xs font-bold text-zinc-950 shadow-md transition-transform active:scale-95 disabled:opacity-40 whitespace-nowrap shrink-0"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     ปล่อย {Math.min(releaseCount, Math.max(1, remainingBalls))} ลูก
@@ -663,39 +618,26 @@ export function RotaryLauncher({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
-                  {RELEASE_PRESETS.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => onReleaseCountChange(n)}
-                      className={`min-h-[26px] cursor-pointer rounded-md px-2 py-0.5 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                        releaseCount === n
-                          ? 'bg-cyan-400 text-zinc-950'
-                          : 'bg-white/8 text-zinc-300 hover:bg-white/15'
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={releaseCount}
-                    onChange={(e) => {
-                      const v = Math.max(1, Math.min(200, Number(e.target.value) || 1));
-                      onReleaseCountChange(v);
-                    }}
-                    aria-label="กำหนดจำนวนลูกเหล็กที่ต้องการปล่อยเอง"
-                    className="font-mono-num h-7 w-14 rounded-md border border-white/15 bg-zinc-950 px-1.5 text-center text-xs text-white focus:border-cyan-400 focus:outline-none"
-                  />
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {RELEASE_PRESETS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => onReleaseCountChange(n)}
+                    className={`min-h-[34px] min-w-[36px] cursor-pointer touch-manipulation rounded-lg px-2 py-1 font-mono-num text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      releaseCount === n
+                        ? 'bg-cyan-400 text-zinc-950'
+                        : 'bg-white/8 text-zinc-300 hover:bg-white/15'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
                 <div className="flex items-center gap-1 text-[11px]">
                   <Fan className="h-3.5 w-3.5 text-pink-300" />
-                  <span className="text-zinc-400">ใบพัด:</span>
                   {[
                     { label: 'เร็ว', val: 1 },
                     { label: 'เทอร์โบ', val: 1.5 },
@@ -705,7 +647,7 @@ export function RotaryLauncher({
                       key={opt.label}
                       type="button"
                       onClick={() => onWindmillSpeedChange(opt.val)}
-                      className={`min-h-[26px] cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`min-h-[32px] cursor-pointer touch-manipulation rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         windmillSpeed === opt.val
                           ? 'bg-pink-500 text-white'
                           : 'bg-white/8 text-zinc-300 hover:bg-white/15'
@@ -713,6 +655,57 @@ export function RotaryLauncher({
                     >
                       {opt.label}
                     </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onFinishSession}
+                  disabled={ballsLaunched === 0 || isSettlingRound}
+                  className={`flex min-h-[36px] cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                    isSettlingRound
+                      ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
+                      : 'border-white/20 bg-white/8 text-zinc-100 hover:bg-white/15'
+                  }`}
+                >
+                  {isSettlingRound ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
+                      {roundState === 'SCORING'
+                        ? 'กำลังคำนวณ...'
+                        : `รอลูกจบ (${activeBalls})`}
+                    </>
+                  ) : (
+                    <>
+                      <Flag className="h-3.5 w-3.5 text-amber-300" />
+                      จบเกมและสรุปผล
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* COMPACT LOWER HOPPER BAR (Hidden on tiny mobile screens to keep controls compact) */}
+          <div className="hidden grid-cols-12 items-center gap-2.5 pt-0.5 sm:grid">
+            <div className="pachinko-chrome-bezel col-span-3 rounded-2xl p-[2px]">
+              <div className="pachinko-speaker-mesh h-10 rounded-[14px]" />
+            </div>
+            <div className="pachinko-chrome-bezel col-span-9 rounded-2xl p-[2px]">
+              <div className="relative overflow-hidden rounded-[13px] bg-gradient-to-b from-[#07080d] to-[#111521] px-3 py-1.5 shadow-inner">
+                <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-400">
+                  <span>ถาดเก็บลูกเหล็กล่าง</span>
+                  <span className="font-mono-num text-zinc-300">สะสม {ballsLaunched} ลูก</span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="mt-1 flex flex-wrap items-center justify-center gap-1"
+                >
+                  {Array.from({ length: lowerHopperVisualBalls }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className="pachinko-steel-ball h-2 w-2 rounded-full opacity-90"
+                    />
                   ))}
                 </div>
               </div>

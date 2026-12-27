@@ -10,16 +10,14 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
-import {
-  auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-} from '../firebase';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import { DEFAULT_GAME_CONFIG, FIVE_GODDESSES } from '../data/characters';
+import {
+  FREE_GAME_MAX_POINTS_PER_ROUND,
+  type FreeGameHistoryRecord,
+  type FreeGameId,
+  type FreeGameOutcome,
+} from '../freegame/types';
 import type {
   AudioSettings,
   BonusChallengeRecord,
@@ -34,7 +32,19 @@ import type {
 
 const GUEST_PROFILE_KEY = 'five_goddess_guest_profile_v1';
 const GUEST_HISTORY_KEY = 'five_goddess_guest_history_v1';
+const FREE_GAME_HISTORY_KEY = 'five_goddess_free_game_history_v1';
 const AUDIO_SETTINGS_KEY = 'five_goddess_audio_settings_v1';
+
+const VALID_FREE_GAME_IDS: FreeGameId[] = [
+  'lucky_card',
+  'mini_slot',
+  'mystery_box',
+  'lucky_fishing',
+  'lucky_wheel',
+  'perfect_stop',
+];
+
+const processedFreeGameRoundIds = new Set<string>();
 
 const VALID_CHAR_IDS: CharacterId[] = [
   'sakura',
@@ -53,13 +63,13 @@ const STARTER_CHAR_IDS: CharacterId[] = ['sakura', 'mizuki', 'akari', 'reina'];
 
 export function sanitizeDisplayName(name: string): string {
   const cleaned = name.replace(/\s+/g, ' ').trim().slice(0, 40);
-  return cleaned.length > 0 ? cleaned : 'Arcade Guest';
+  return cleaned.length > 0 ? cleaned : 'ผู้เล่นอาร์เคด';
 }
 
 export function createDefaultGuestProfile(): PlayerProfile {
   return {
     uid: 'guest_local',
-    displayName: 'Arcade Guest',
+    displayName: 'ผู้เล่นอาร์เคด',
     selectedCharacterId: 'sakura',
     unlockedCharacters: [...STARTER_CHAR_IDS],
     unlockedCollectibles: [],
@@ -89,9 +99,14 @@ export function loadGuestProfile(): PlayerProfile {
           : []),
       ])
     );
+    const normalizedName =
+      parsed.displayName && parsed.displayName !== 'Arcade Guest'
+        ? sanitizeDisplayName(parsed.displayName)
+        : 'ผู้เล่นอาร์เคด';
     return {
       ...createDefaultGuestProfile(),
       ...parsed,
+      displayName: normalizedName,
       unlockedCharacters: mergedUnlocked,
       uid: 'guest_local',
       isGuest: true,
@@ -175,141 +190,11 @@ export function saveAudioSettings(settings: AudioSettings): void {
   }
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
-}
-
-export async function signOutAccount(): Promise<void> {
-  await signOut(auth);
-}
-
-export function isBootstrappedAdmin(user: User | null): boolean {
-  if (!user || !user.emailVerified || !user.email) return false;
-  return user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
-}
-
 export async function verifyAdminWithServer(): Promise<boolean> {
-  const user = auth.currentUser;
-  if (!user) return false;
-  try {
-    const token = await user.getIdToken();
-    const res = await fetch('/api/admin/verify', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { authorized?: boolean };
-    return data.authorized === true;
-  } catch {
-    return isBootstrappedAdmin(user);
-  }
-}
-
-export async function loadOrCreatePlayerProfile(user: User): Promise<PlayerProfile> {
-  const path = `players/${user.uid}`;
-  try {
-    const ref = doc(db, 'players', user.uid);
-    const snap = await getDoc(ref);
-    const adminCandidate = isBootstrappedAdmin(user);
-
-    if (snap.exists()) {
-      const data = snap.data();
-      return {
-        uid: user.uid,
-        displayName: sanitizeDisplayName(String(data.displayName || user.displayName || 'Player')),
-        selectedCharacterId: VALID_CHAR_IDS.includes(data.selectedCharacterId)
-          ? (data.selectedCharacterId as CharacterId)
-          : 'sakura',
-        unlockedCharacters: Array.isArray(data.unlockedCharacters)
-          ? Array.from(
-              new Set<CharacterId>([
-                ...STARTER_CHAR_IDS,
-                ...(data.unlockedCharacters.filter((id: unknown) =>
-                  VALID_CHAR_IDS.includes(id as CharacterId)
-                ) as CharacterId[]),
-              ])
-            )
-          : [...STARTER_CHAR_IDS],
-        unlockedCollectibles: Array.isArray(data.unlockedCollectibles)
-          ? (data.unlockedCollectibles.slice(0, 20) as string[])
-          : [],
-        totalPoints: Number(data.totalPoints || 0),
-        bestScore: Number(data.bestScore || 0),
-        sessionsPlayed: Number(data.sessionsPlayed || 0),
-        totalBallsLaunched: Number(data.totalBallsLaunched || 0),
-        feverCount: Number(data.feverCount || 0),
-        superFeverCount: Number(data.superFeverCount || 0),
-        role: adminCandidate || data.role === 'admin' ? 'admin' : 'player',
-        isGuest: false,
-      };
-    }
-
-    const displayName = sanitizeDisplayName(user.displayName || 'Shrine Player');
-    const newProfilePayload = {
-      uid: user.uid,
-      displayName,
-      selectedCharacterId: 'sakura' as CharacterId,
-      unlockedCharacters: [...STARTER_CHAR_IDS] as CharacterId[],
-      unlockedCollectibles: [] as string[],
-      totalPoints: 0,
-      bestScore: 0,
-      sessionsPlayed: 0,
-      totalBallsLaunched: 0,
-      feverCount: 0,
-      superFeverCount: 0,
-      role: 'player' as const,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    await setDoc(ref, newProfilePayload);
-    return {
-      ...newProfilePayload,
-      role: adminCandidate ? 'admin' : 'player',
-      isGuest: false,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function updatePlayerDisplayName(
-  uid: string,
-  displayName: string
-): Promise<string> {
-  const safeName = sanitizeDisplayName(displayName);
-  const path = `players/${uid}`;
-  try {
-    await updateDoc(doc(db, 'players', uid), {
-      displayName: safeName,
-      updatedAt: serverTimestamp(),
-    });
-    return safeName;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function updateSelectedCharacter(
-  uid: string,
-  characterId: CharacterId
-): Promise<void> {
-  const path = `players/${uid}`;
-  try {
-    await updateDoc(doc(db, 'players', uid), {
-      selectedCharacterId: characterId,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  return false;
 }
 
 export async function loadGameConfig(): Promise<GameConfig> {
-  const path = 'config/game';
   try {
     const snap = await getDoc(doc(db, 'config', 'game'));
     if (!snap.exists()) return DEFAULT_GAME_CONFIG;
@@ -398,6 +283,7 @@ export async function saveAdminGameConfig(config: GameConfig): Promise<void> {
 export async function validateAndRecordSession(params: {
   profile: PlayerProfile;
   characterId: CharacterId;
+  activeSkillId?: string;
   ballsLaunched: number;
   rawClientScore: number;
   gateEvents: PhysicsGateEvent[];
@@ -410,6 +296,7 @@ export async function validateAndRecordSession(params: {
   const {
     profile,
     characterId,
+    activeSkillId,
     ballsLaunched,
     rawClientScore,
     gateEvents,
@@ -419,16 +306,6 @@ export async function validateAndRecordSession(params: {
     superFeverCount,
     config,
   } = params;
-
-  const user = auth.currentUser;
-  let token: string | null = null;
-  if (user && !profile.isGuest) {
-    try {
-      token = await user.getIdToken();
-    } catch {
-      token = null;
-    }
-  }
 
   let validatedScore = Math.max(0, Math.min(500000, Math.round(rawClientScore)));
   let serverVerified = false;
@@ -445,16 +322,16 @@ export async function validateAndRecordSession(params: {
     hits[ev.gateType] += 1;
   }
 
-  // Always run authoritative server-side score validation against physics ledger
+  // Run server-side score validation against physics ledger when available
   try {
     const res = await fetch('/api/score/validate', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({
         characterId,
+        activeSkillId,
         ballsLaunched,
         scoreConfig: config.scores,
         gateEvents: gateEvents.map((e) => ({
@@ -490,7 +367,7 @@ export async function validateAndRecordSession(params: {
       }
     }
   } catch {
-    // Fallback keeps session playable offline
+    // Offline/local fallback keeps session smoothly playable
   }
 
   // Compute newly unlocked characters & collectibles
@@ -535,10 +412,12 @@ export async function validateAndRecordSession(params: {
     superFeverCount: profile.superFeverCount + superFeverCount,
     unlockedCharacters: Array.from(unlockedChars).slice(0, 10),
     unlockedCollectibles: Array.from(unlockedCols).slice(0, 20),
+    isGuest: true,
   };
 
   const createdAtMs = Date.now();
   const result: SessionResult = {
+    id: `local_${createdAtMs}`,
     userId: profile.uid,
     displayName: profile.displayName,
     characterId,
@@ -558,88 +437,36 @@ export async function validateAndRecordSession(params: {
     createdAtMs,
   };
 
-  if (profile.isGuest || !user) {
-    saveGuestProfile(updatedProfile);
-    const prevHist = loadGuestHistory();
-    saveGuestHistory([{ ...result, id: `local_${createdAtMs}` }, ...prevHist]);
-    return { result, updatedProfile };
-  }
-
-  // Persist verified progression, session log, and public leaderboard entry to Firestore
-  const sessionId = `s_${user.uid.slice(0, 12)}_${createdAtMs}`;
-  try {
-    await updateDoc(doc(db, 'players', user.uid), {
-      totalPoints: updatedProfile.totalPoints,
-      bestScore: updatedProfile.bestScore,
-      sessionsPlayed: updatedProfile.sessionsPlayed,
-      totalBallsLaunched: updatedProfile.totalBallsLaunched,
-      feverCount: updatedProfile.feverCount,
-      superFeverCount: updatedProfile.superFeverCount,
-      unlockedCharacters: updatedProfile.unlockedCharacters,
-      unlockedCollectibles: updatedProfile.unlockedCollectibles,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `players/${user.uid}`);
-  }
-
-  try {
-    await setDoc(doc(db, 'sessions', sessionId), {
-      userId: user.uid,
-      displayName: sanitizeDisplayName(updatedProfile.displayName),
-      characterId,
-      score: validatedScore,
-      ballsLaunched,
-      maxCombo,
-      normalHits: hits.normal,
-      characterHits: hits.character,
-      bonusHits: hits.bonus,
-      feverHits: hits.fever,
-      superHits: hits.super,
-      feverTriggered: feverCount > 0,
-      superFeverTriggered: superFeverCount > 0,
-      serverVerified,
-      validationHash,
-      createdAtMs,
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `sessions/${sessionId}`);
-  }
-
-  // Publish to global verified leaderboard if score > 0 and server validated
-  if (serverVerified && validatedScore > 0) {
-    const entryId = `lb_${user.uid.slice(0, 12)}_${createdAtMs}`;
-    try {
-      await setDoc(doc(db, 'leaderboard', entryId), {
-        userId: user.uid,
-        displayName: sanitizeDisplayName(updatedProfile.displayName),
-        characterId,
-        score: validatedScore,
-        maxCombo,
-        ballsLaunched,
-        feverCount,
-        superFeverCount,
-        serverVerified: true,
-        validationHash,
-        isPublic: true,
-        createdAtMs,
-        createdAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `leaderboard/${entryId}`);
-    }
-  }
-
-  return { result: { ...result, id: sessionId }, updatedProfile };
+  saveGuestProfile(updatedProfile);
+  const prevHist = loadGuestHistory();
+  saveGuestHistory([result, ...prevHist]);
+  return { result, updatedProfile };
 }
 
 export async function fetchLeaderboard(): Promise<LeaderboardEntry[]> {
-  const path = 'leaderboard';
+  const localHistory = loadGuestHistory();
+  const localEntries: LeaderboardEntry[] = localHistory
+    .filter((h) => h.score > 0)
+    .map((h, i) => ({
+      id: h.id || `local_lb_${h.createdAtMs}_${i}`,
+      userId: h.userId || 'guest_local',
+      displayName: sanitizeDisplayName(h.displayName),
+      characterId: VALID_CHAR_IDS.includes(h.characterId) ? h.characterId : 'sakura',
+      score: h.score,
+      maxCombo: h.maxCombo,
+      ballsLaunched: h.ballsLaunched,
+      feverCount: h.feverCount,
+      superFeverCount: h.superFeverCount,
+      serverVerified: h.serverVerified,
+      validationHash: h.validationHash,
+      isPublic: true,
+      createdAtMs: h.createdAtMs,
+    }));
+
   try {
-    const q = query(collection(db, path), where('isPublic', '==', true), limit(100));
+    const q = query(collection(db, 'leaderboard'), where('isPublic', '==', true), limit(50));
     const snap = await getDocs(q);
-    const items: LeaderboardEntry[] = snap.docs.map((d) => {
+    const cloudItems: LeaderboardEntry[] = snap.docs.map((d) => {
       const v = d.data();
       return {
         id: d.id,
@@ -657,49 +484,9 @@ export async function fetchLeaderboard(): Promise<LeaderboardEntry[]> {
         createdAtMs: Number(v.createdAtMs || 0),
       };
     });
-    return items.sort((a, b) => b.score - a.score).slice(0, 50);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function fetchPlayerSessions(uid: string): Promise<SessionResult[]> {
-  const path = 'sessions';
-  try {
-    const q = query(collection(db, path), where('userId', '==', uid), limit(30));
-    const snap = await getDocs(q);
-    const items: SessionResult[] = snap.docs.map((d) => {
-      const v = d.data();
-      return {
-        id: d.id,
-        userId: String(v.userId || ''),
-        displayName: String(v.displayName || 'Player'),
-        characterId: VALID_CHAR_IDS.includes(v.characterId) ? (v.characterId as CharacterId) : 'sakura',
-        score: Number(v.score || 0),
-        rawClientScore: Number(v.score || 0),
-        ballsLaunched: Number(v.ballsLaunched || 0),
-        maxCombo: Number(v.maxCombo || 0),
-        hits: {
-          normal: Number(v.normalHits || 0),
-          character: Number(v.characterHits || 0),
-          bonus: Number(v.bonusHits || 0),
-          fever: Number(v.feverHits || 0),
-          super: Number(v.superHits || 0),
-        },
-        feverTriggered: Boolean(v.feverTriggered),
-        superFeverTriggered: Boolean(v.superFeverTriggered),
-        feverCount: v.feverTriggered ? 1 : 0,
-        superFeverCount: v.superFeverTriggered ? 1 : 0,
-        serverVerified: Boolean(v.serverVerified),
-        validationHash: String(v.validationHash || ''),
-        newlyUnlockedCharacters: [],
-        newlyUnlockedCollectibles: [],
-        createdAtMs: Number(v.createdAtMs || 0),
-      };
-    });
-    return items.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+    return [...localEntries, ...cloudItems].sort((a, b) => b.score - a.score).slice(0, 50);
+  } catch {
+    return localEntries.sort((a, b) => b.score - a.score).slice(0, 50);
   }
 }
 
@@ -707,73 +494,10 @@ export async function fetchAdminOverview(): Promise<{
   players: PlayerProfile[];
   recentSessions: SessionResult[];
 }> {
-  try {
-    const [playersSnap, sessionsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'players'), limit(50))),
-      getDocs(query(collection(db, 'sessions'), limit(50))),
-    ]);
-
-    const players: PlayerProfile[] = playersSnap.docs.map((d) => {
-      const v = d.data();
-      return {
-        uid: d.id,
-        displayName: String(v.displayName || 'Player'),
-        selectedCharacterId: VALID_CHAR_IDS.includes(v.selectedCharacterId)
-          ? (v.selectedCharacterId as CharacterId)
-          : 'sakura',
-        unlockedCharacters: Array.isArray(v.unlockedCharacters)
-          ? (v.unlockedCharacters as CharacterId[])
-          : ['sakura'],
-        unlockedCollectibles: Array.isArray(v.unlockedCollectibles)
-          ? (v.unlockedCollectibles as string[])
-          : [],
-        totalPoints: Number(v.totalPoints || 0),
-        bestScore: Number(v.bestScore || 0),
-        sessionsPlayed: Number(v.sessionsPlayed || 0),
-        totalBallsLaunched: Number(v.totalBallsLaunched || 0),
-        feverCount: Number(v.feverCount || 0),
-        superFeverCount: Number(v.superFeverCount || 0),
-        role: v.role === 'admin' ? 'admin' : 'player',
-      };
-    });
-
-    const recentSessions: SessionResult[] = sessionsSnap.docs.map((d) => {
-      const v = d.data();
-      return {
-        id: d.id,
-        userId: String(v.userId || ''),
-        displayName: String(v.displayName || 'Player'),
-        characterId: VALID_CHAR_IDS.includes(v.characterId) ? (v.characterId as CharacterId) : 'sakura',
-        score: Number(v.score || 0),
-        rawClientScore: Number(v.score || 0),
-        ballsLaunched: Number(v.ballsLaunched || 0),
-        maxCombo: Number(v.maxCombo || 0),
-        hits: {
-          normal: Number(v.normalHits || 0),
-          character: Number(v.characterHits || 0),
-          bonus: Number(v.bonusHits || 0),
-          fever: Number(v.feverHits || 0),
-          super: Number(v.superHits || 0),
-        },
-        feverTriggered: Boolean(v.feverTriggered),
-        superFeverTriggered: Boolean(v.superFeverTriggered),
-        feverCount: v.feverTriggered ? 1 : 0,
-        superFeverCount: v.superFeverTriggered ? 1 : 0,
-        serverVerified: Boolean(v.serverVerified),
-        validationHash: String(v.validationHash || ''),
-        newlyUnlockedCharacters: [],
-        newlyUnlockedCollectibles: [],
-        createdAtMs: Number(v.createdAtMs || 0),
-      };
-    });
-
-    return {
-      players: players.sort((a, b) => b.totalPoints - a.totalPoints),
-      recentSessions: recentSessions.sort((a, b) => b.createdAtMs - a.createdAtMs),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'players');
-  }
+  return {
+    players: [loadGuestProfile()],
+    recentSessions: loadGuestHistory(),
+  };
 }
 
 export async function adminUnlockAllForPlayer(uid: string): Promise<void> {
@@ -786,4 +510,95 @@ export async function adminUnlockAllForPlayer(uid: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export function loadGuestFreeGameHistory(): FreeGameHistoryRecord[] {
+  try {
+    const raw = localStorage.getItem(FREE_GAME_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as FreeGameHistoryRecord[])
+      .filter(
+        (item) =>
+          item &&
+          typeof item.roundId === 'string' &&
+          VALID_FREE_GAME_IDS.includes(item.gameId)
+      )
+      .slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+export function saveGuestFreeGameHistory(history: FreeGameHistoryRecord[]): void {
+  try {
+    localStorage.setItem(FREE_GAME_HISTORY_KEY, JSON.stringify(history.slice(0, 30)));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export async function recordFreeGameReward(params: {
+  profile: PlayerProfile;
+  outcome: FreeGameOutcome;
+  config: GameConfig;
+}): Promise<{
+  updatedProfile: PlayerProfile;
+  record: FreeGameHistoryRecord;
+  duplicate: boolean;
+  cloudError?: string;
+}> {
+  const { profile, outcome, config } = params;
+  const safeRoundId = outcome.roundId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
+  const safePoints = Math.max(
+    0,
+    Math.min(FREE_GAME_MAX_POINTS_PER_ROUND, Math.round(outcome.points))
+  );
+  const createdAtMs = outcome.createdAtMs > 0 ? outcome.createdAtMs : Date.now();
+  const safeTitle = outcome.gameTitle.trim().slice(0, 80) || 'Fever Mini-Game';
+  const safeSummary = outcome.summary.trim().slice(0, 140) || 'รับแต้มโบนัสสำเร็จ';
+
+  const record: FreeGameHistoryRecord = {
+    id: safeRoundId,
+    roundId: safeRoundId,
+    userId: profile.uid,
+    gameId: outcome.gameId,
+    gameTitle: safeTitle,
+    points: safePoints,
+    tier: outcome.tier,
+    summary: safeSummary,
+    createdAtMs,
+  };
+
+  // Strict single-claim deduplication guard
+  const existingGuestHistory = loadGuestFreeGameHistory();
+  if (
+    !safeRoundId ||
+    processedFreeGameRoundIds.has(safeRoundId) ||
+    existingGuestHistory.some((h) => h.roundId === safeRoundId)
+  ) {
+    return { updatedProfile: profile, record, duplicate: true };
+  }
+  processedFreeGameRoundIds.add(safeRoundId);
+
+  const nextTotalPoints = Math.min(100000000, profile.totalPoints + safePoints);
+  const unlockedChars = new Set<CharacterId>([...STARTER_CHAR_IDS, ...profile.unlockedCharacters]);
+  for (const goddess of FIVE_GODDESSES) {
+    const req = config.characterUnlockOverrides[goddess.id] ?? goddess.unlockPoints;
+    if (nextTotalPoints >= req && !unlockedChars.has(goddess.id)) {
+      unlockedChars.add(goddess.id);
+    }
+  }
+
+  const updatedProfile: PlayerProfile = {
+    ...profile,
+    totalPoints: nextTotalPoints,
+    unlockedCharacters: Array.from(unlockedChars).slice(0, 10),
+    isGuest: true,
+  };
+
+  saveGuestProfile(updatedProfile);
+  saveGuestFreeGameHistory([record, ...existingGuestHistory]);
+  return { updatedProfile, record, duplicate: false };
 }

@@ -181,10 +181,9 @@ export function GoddessAlbumModal({
                 ปลดล็อกแล้ว {unlockedCount}/{GODDESS_POSE_CATALOG.length} ภาพ
               </span>
             </div>
-            <h2 className="font-display mt-0.5 truncate text-xl font-bold text-white sm:text-2xl">
-              {character.name}{' '}
-              <span className="text-base font-normal text-zinc-400">{character.japaneseName}</span>
-              <span className="ml-2 text-xs font-normal text-zinc-400">— {character.title}</span>
+            <h2 className="font-plaque mt-0.5 truncate text-xl font-normal text-white sm:text-2xl">
+              {character.name}
+              <span className="ml-2 font-sans text-xs font-normal text-zinc-400">— {character.title}</span>
             </h2>
           </div>
 

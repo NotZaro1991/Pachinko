@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { CabinetSkillId, NeonPaletteDef } from '../data/cabinetCustomization';
+import type { CabinetSkillId, NeonPaletteDef, NeonTitleDef } from '../data/cabinetCustomization';
 import { CABINET_CONFIG_MAP } from '../game/cabinets/cabinetConfigs';
 import type { CabinetId, RoundLedgerSnapshot, RoundState } from '../game/cabinets/types';
+import { CabinetTitlePlaque } from './CabinetTitlePlaque';
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
@@ -31,7 +32,9 @@ interface PachinkoBoardProps {
   ledgerSnapshot: RoundLedgerSnapshot | null;
   character: GoddessCharacter;
   activeSkillId: CabinetSkillId;
+  activeNeonTitle: NeonTitleDef;
   neonPalette: NeonPaletteDef;
+  onOpenTitlePicker?: () => void;
   gameMode: GameMode;
   activeMultiplier: 1 | 2 | 3 | 4;
   multiplierPulseKey: number;
@@ -95,7 +98,9 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
       ledgerSnapshot,
       character,
       activeSkillId,
+      activeNeonTitle,
       neonPalette,
+      onOpenTitlePicker,
       gameMode,
       activeMultiplier,
       multiplierPulseKey,
@@ -378,45 +383,22 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
               }}
             />
 
-            {/* TOP CABINET CROWN MARQUEE: JAPANESE BEAUTY PACHINKO */}
-            <div className="relative mb-2 overflow-hidden rounded-t-[20px] rounded-b-[10px] border border-fuchsia-400/35 bg-gradient-to-b from-[#1e0e38] via-[#130824] to-[#0b0515] px-3 py-2 text-center shadow-inner">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1 text-pink-300/90">
-                  <SakuraIcon className="h-4 w-4" />
-                  <span className="hidden font-mono-num text-[10px] font-bold tracking-wider text-zinc-300 sm:inline">
-                    {cabinetCfg.code}
-                  </span>
-                </span>
-                <div className="min-w-0 flex-1 text-center">
-                  <div className="text-[9px] font-bold tracking-[0.22em] text-pink-200/85">
-                    JAPANESE BEAUTY
-                  </div>
-                  <div
-                    className="font-display text-base font-black tracking-wider text-white sm:text-xl"
-                    style={{
-                      textShadow: lowLightMode
-                        ? '0 1px 2px #000'
-                        : '0 0 12px rgba(244,114,182,0.55), 0 1px 3px #000',
-                    }}
-                  >
-                    PACHINKO
-                  </div>
-                </div>
-                <span className="flex items-center gap-1 text-pink-300/90">
-                  <span className="hidden text-[10px] font-bold text-amber-300 sm:inline">
-                    {character.name}
-                  </span>
-                  <SakuraIcon className="h-4 w-4" />
-                </span>
-              </div>
-            </div>
+            {/* TOP CABINET ORNAMENTAL TITLE PLAQUE (ป้ายฉายาพิเศษด้านบนตู้) */}
+            <CabinetTitlePlaque
+              titleDef={activeNeonTitle}
+              neonPalette={neonPalette}
+              characterName={character.name}
+              cabinetName={cabinetCfg.thaiName}
+              lowLightMode={lowLightMode}
+              onClick={onOpenTitlePicker}
+            />
 
-            {/* UPPER INTERNAL MINI-SCREEN: Multiplier (x2 / x3 / x4) + Distance (Meters) */}
+            {/* UPPER INTERNAL MINI-SCREEN: Automatic Multiplier (×2 / ×3 / ×4) + Distance (Meters) */}
             <div className="ng-mini-screen mb-2 grid grid-cols-12 items-center gap-2 rounded-xl px-2.5 py-2 sm:px-3">
-              {/* Left Half: โบนัสคูณ x2 / x3 / x4 */}
+              {/* Left Half: ตัวคูณอัตโนมัติ ×2 / ×3 / ×4 */}
               <div className="col-span-6 flex items-center gap-1.5 border-r border-white/10 pr-2">
                 <span className="text-[10px] font-bold text-zinc-300 whitespace-nowrap sm:text-[11px]">
-                  โบนัสคูณ
+                  คูณอัตโนมัติ
                 </span>
                 <div
                   key={`top-mult-${multiplierPulseKey}`}
@@ -439,7 +421,7 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                             : 'border-white/10 bg-white/5 text-zinc-500'
                         }`}
                       >
-                        x{m}
+                        ×{m}
                       </span>
                     );
                   })}
@@ -575,16 +557,16 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                               : '0 0 10px rgba(244,114,182,0.85)',
                           }}
                         >
-                          {activeMultiplier > 1 ? `x${activeMultiplier}` : '777'}
+                          {activeMultiplier > 1 ? `×${activeMultiplier}` : `${Math.round(feverGauge)}%`}
                         </span>
                         <span className="mt-0.5 text-[8px] font-bold text-pink-200/90">
                           {bonusActive
-                            ? 'BONUS'
+                            ? 'โบนัส'
                             : gameMode === 'super_fever'
-                              ? 'SUPER'
+                              ? 'ซูเปอร์'
                               : gameMode === 'fever'
-                                ? 'FEVER'
-                                : `FEVER ${Math.round(feverGauge)}%`}
+                                ? 'ฟีเวอร์'
+                                : 'เกจฟีเวอร์'}
                         </span>
                       </div>
                     </div>
@@ -621,41 +603,47 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
               </div>
             </div>
 
-            {/* LOWER INTERNAL MINI-SCREEN: โบนัสจะหมดใน MM:SS (Matches Reference Image Bottom Display) */}
+            {/* LOWER INTERNAL MINI-SCREEN: Fever Gauge (1% -> 100%) + Automatic Bonus Countdown */}
             <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-fuchsia-400/25 bg-[#090513] px-3 py-2 shadow-inner">
               <SakuraIcon className="h-5 w-5 shrink-0 text-pink-400/80" />
 
               <div className="flex flex-1 flex-col items-center justify-center text-center">
                 <div className="text-[11px] font-bold text-amber-200/90">
                   {bonusActive
-                    ? `โบนัสจะหมดใน · กำลังคูณ x${activeMultiplier}`
+                    ? `โบนัสอัตโนมัติกำลังทำงาน · คูณ ×${activeMultiplier}`
                     : bonusExpired
-                      ? 'Bonus Expired · โบนัสหมดเวลาแล้ว'
-                      : 'โบนัสจะหมดใน'}
+                      ? 'หมดเวลาโบนัสแล้ว · สะสมระยะต่อเพื่อรับรอบถัดไป'
+                      : `เกจเข้าสู่โหมดฟีเวอร์ (${Math.round(feverGauge)}% / 100%)`}
                 </div>
-                <div
-                  className={`font-mono-num text-2xl font-black tracking-wider sm:text-3xl ${
-                    bonusActive
-                      ? 'text-amber-300'
-                      : bonusExpired
-                        ? 'text-rose-300'
-                        : 'text-amber-300/80'
-                  }`}
-                  style={{
-                    textShadow:
-                      lowLightMode || !bonusActive
-                        ? '0 1px 2px #000'
-                        : '0 0 14px rgba(251,191,36,0.65)',
-                  }}
-                >
-                  {bonusActive ? bonusTimeFormatted : '00:00'}
-                </div>
-                <div className="text-[10px] text-zinc-400">
+                {bonusActive ? (
+                  <div
+                    className="font-digital text-2xl font-black tracking-wider text-amber-300 sm:text-3xl"
+                    style={{
+                      textShadow: lowLightMode ? '0 1px 2px #000' : '0 0 14px rgba(251,191,36,0.65)',
+                    }}
+                  >
+                    {bonusTimeFormatted}
+                  </div>
+                ) : (
+                  <div className="mt-1.5 flex w-full max-w-[260px] items-center gap-2">
+                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/10 ring-1 ring-pink-400/35">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(1, Math.min(100, feverGauge))}%`,
+                          background: 'linear-gradient(90deg, #f472b6, #a855f7, #fbbf24)',
+                        }}
+                      />
+                    </div>
+                    <span className="font-digital text-xs font-black text-pink-200">
+                      {Math.round(feverGauge)}%
+                    </span>
+                  </div>
+                )}
+                <div className="mt-0.5 text-[10px] text-zinc-400">
                   {bonusActive
-                    ? 'โหมดโบนัสทำงาน · คะแนนพิเศษต่อเนื่อง'
-                    : bonusCharges > 0
-                      ? `มีสิทธิ์โบนัสพร้อมเปิดใช้งาน ${bonusCharges} ครั้ง`
-                      : `สะสมระยะอีก ${remainingToNextTarget} เมตร เพื่อรับโบนัส`}
+                    ? 'ตัวคูณคะแนนปรับอัตโนมัติตามระดับคอมโบและโหมดพิเศษ'
+                    : `เมื่อครบ 100% จะหยุดลูกเหล็กชั่วคราวเพื่อเข้าเล่นมินิเกมฟีเวอร์ 1 ครั้ง · อีก ${remainingToNextTarget} เมตรรับโบนัสคูณอัตโนมัติ`}
                 </div>
               </div>
 

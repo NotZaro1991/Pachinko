@@ -112,7 +112,7 @@ export function CharacterSelectScreen({
                 </div>
                 <div className="truncate text-[11px] text-zinc-400">{g.element}</div>
                 <div className="mt-0.5 flex items-center justify-between text-[10px]">
-                  <span className="text-zinc-500">{g.japaneseName}</span>
+                  <span className="truncate text-zinc-400">{g.personality.split(' ')[0]}</span>
                   <span className="font-mono-num text-pink-300">
                     ภาพ {poseCount}/{GODDESS_POSE_CATALOG.length}
                   </span>
@@ -169,9 +169,8 @@ export function CharacterSelectScreen({
               )}
             </div>
 
-            <h2 className="font-display mt-2 text-3xl font-bold text-white sm:text-4xl">
-              {focused.name}{' '}
-              <span className="text-xl font-normal text-zinc-400">{focused.japaneseName}</span>
+            <h2 className="font-plaque mt-2 text-3xl font-normal text-white sm:text-4xl">
+              {focused.name}
             </h2>
             <div className="mt-1 text-sm text-zinc-300">{focused.title}</div>
 

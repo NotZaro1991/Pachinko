@@ -247,21 +247,29 @@ class PachinkoSoundEngine {
     this.playTone(95, 0.055, 'sine', 'sfx', 0.22, 0, 58);
   }
 
-  public playCoinInsert(): void {
-    // Multi-stage metallic gold coin slot entry -> chute clink -> arcade credit chime
-    this.playTone(2480, 0.065, 'sine', 'sfx', 0.22, 0, 2780);
-    this.playTone(3520, 0.075, 'triangle', 'sfx', 0.16, 0.038, 3260);
-    this.playTone(1760, 0.095, 'sine', 'sfx', 0.14, 0.085, 1980);
-    this.playTone(1318.5, 0.12, 'triangle', 'sfx', 0.18, 0.13);
-    this.playTone(2637.0, 0.2, 'sine', 'sfx', 0.2, 0.165);
+  public playCoinInsert(coinCount = 1): void {
+    // Realistic multi-stage metallic coin acceptor clink -> optical sensor chime
+    const drops = Math.min(5, Math.max(1, coinCount));
+    for (let i = 0; i < drops; i++) {
+      const offset = i * 0.085;
+      const pitchShift = 1 + i * 0.025;
+      // Brass/nickel coin hitting steel slot rim
+      this.playTone(2520 * pitchShift, 0.055, 'sine', 'sfx', 0.22, offset, 2860 * pitchShift);
+      // Coin tumbling through metal chute
+      this.playTone(3620 * pitchShift, 0.065, 'triangle', 'sfx', 0.16, offset + 0.032, 3240 * pitchShift);
+      this.playTone(1840 * pitchShift, 0.08, 'sine', 'sfx', 0.13, offset + 0.068, 2050 * pitchShift);
+    }
+    const chimeStart = (drops - 1) * 0.085 + 0.11;
+    this.playTone(1318.5, 0.11, 'triangle', 'sfx', 0.18, chimeStart);
+    this.playTone(2637.0, 0.19, 'sine', 'sfx', 0.2, chimeStart + 0.045);
   }
 
   public playBallDispense(ballCount: number): void {
-    // Steel ball cascade rattle dropping into the tray
-    const clinks = Math.min(8, Math.max(3, Math.ceil(ballCount / 12)));
+    // Authentic steel Pachinko ball cascade clattering into the upper chrome tray (10 balls/coin)
+    const clinks = Math.min(10, Math.max(4, Math.ceil(ballCount / 3)));
     for (let i = 0; i < clinks; i++) {
-      const pitch = 1820 + Math.random() * 520;
-      this.playTone(pitch, 0.045, 'triangle', 'sfx', 0.13, i * 0.036, pitch * 1.06);
+      const pitch = 1920 + Math.random() * 560;
+      this.playTone(pitch, 0.04, 'triangle', 'sfx', 0.12, 0.14 + i * 0.034, pitch * 1.07);
     }
   }
 
@@ -378,6 +386,38 @@ class PachinkoSoundEngine {
     anthem.forEach((n, i) => {
       this.playTone(n, 0.65, 'triangle', 'sfx', 0.26, i * 0.06);
       this.playTone(n * 0.5, 0.6, 'sawtooth', 'sfx', 0.12, i * 0.06);
+    });
+  }
+
+  public playSuperFeverMaxCelebration(): void {
+    // Stage 1: Deep Taiko impact + imperial sub-bass boom
+    this.playTone(110, 0.42, 'sine', 'sfx', 0.34, 0, 48);
+    this.playTone(164.81, 0.35, 'triangle', 'sfx', 0.26, 0.04, 72);
+
+    // Stage 2: Rapid golden Japanese koto pentatonic cascade
+    const kotoRun = [523.25, 587.33, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98, 2093.0];
+    kotoRun.forEach((freq, idx) => {
+      this.playTone(freq, 0.45, 'triangle', 'sfx', 0.22, 0.08 + idx * 0.045);
+      this.playTone(freq * 2, 0.22, 'sine', 'sfx', 0.09, 0.1 + idx * 0.045);
+    });
+
+    // Stage 3: Grand arcade brass fanfare chord climax
+    const brassChord = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    brassChord.forEach((freq) => {
+      this.playTone(freq, 0.95, 'sawtooth', 'sfx', 0.11, 0.55);
+      this.playTone(freq, 1.05, 'triangle', 'sfx', 0.18, 0.55);
+    });
+
+    // Stage 4: Firework shimmer bursts & crystalline coin chimes
+    const sparkles = [1760, 2093, 2349.32, 2637.02, 3135.96, 2637.02, 3520];
+    sparkles.forEach((freq, idx) => {
+      this.playTone(freq, 0.24, 'sine', 'sfx', 0.14, 0.72 + idx * 0.095, freq * 1.04);
+    });
+
+    // Stage 5: Second imperial chord swell
+    const finalChord = [587.33, 739.99, 880, 1174.66, 1567.98, 2093];
+    finalChord.forEach((freq) => {
+      this.playTone(freq, 1.1, 'triangle', 'sfx', 0.17, 1.38);
     });
   }
 

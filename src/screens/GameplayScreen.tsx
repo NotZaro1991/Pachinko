@@ -28,12 +28,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { DigitalLedReadout } from '../components/DigitalScoreBoard';
 import {
   PachinkoBoard,
   type CabinetViewMode,
   type PachinkoBoardHandle,
 } from '../components/PachinkoBoard';
-import { RotaryLauncher } from '../components/RotaryLauncher';
+import { BALLS_PER_COIN, RotaryLauncher } from '../components/RotaryLauncher';
 import type {
   CabinetSkillDef,
   CabinetSkillId,
@@ -85,13 +86,15 @@ interface GameplayScreenProps {
   ballsLaunched: number;
   activeBalls: number;
   coinsInserted: number;
-  ballsPerCoin: number;
   releaseCount: number;
   queuedReleaseBalls: number;
   windmillSpeed: number;
   launchPower: number;
   stageDialogue: string;
   recentEvents: PhysicsGateEvent[];
+  superFeverRunScore: number;
+  superFeverMaxTarget: number;
+  superFeverMaxAchieved: boolean;
   paused: boolean;
   muted: boolean;
   lowLightMode: boolean;
@@ -110,8 +113,7 @@ interface GameplayScreenProps {
   onCycleNeonPalette: () => void;
   onPowerChange: (power: number) => void;
   onLaunch: () => void;
-  onInsertCoin: () => void;
-  onBallsPerCoinChange: (count: number) => void;
+  onInsertCoins: (coinCount: number) => void;
   onReleaseCountChange: (count: number) => void;
   onReleaseBatch: (count: number) => void;
   onStopReleaseBatch: () => void;
@@ -140,7 +142,6 @@ interface GameplayScreenProps {
   }) => void;
   onActiveBallCountChange: (count: number) => void;
   onLedgerUpdated: (snapshot: RoundLedgerSnapshot) => void;
-  onRefillTray: () => void;
   onFinishSession: () => void;
   onToggleMute: () => void;
   onNavigate: (screen: ScreenId) => void;
@@ -181,13 +182,15 @@ export function GameplayScreen({
   ballsLaunched,
   activeBalls,
   coinsInserted,
-  ballsPerCoin,
   releaseCount,
   queuedReleaseBalls,
   windmillSpeed,
   launchPower,
   stageDialogue,
   recentEvents,
+  superFeverRunScore,
+  superFeverMaxTarget,
+  superFeverMaxAchieved,
   paused,
   muted,
   lowLightMode,
@@ -206,8 +209,7 @@ export function GameplayScreen({
   onCycleNeonPalette,
   onPowerChange,
   onLaunch,
-  onInsertCoin,
-  onBallsPerCoinChange,
+  onInsertCoins,
   onReleaseCountChange,
   onReleaseBatch,
   onStopReleaseBatch,
@@ -220,7 +222,6 @@ export function GameplayScreen({
   onBallCollected,
   onActiveBallCountChange,
   onLedgerUpdated,
-  onRefillTray,
   onFinishSession,
   onToggleMute,
   onNavigate,
@@ -231,10 +232,22 @@ export function GameplayScreen({
   const [holdingMainShoot, setHoldingMainShoot] = useState(false);
   const holdTimerRef = useRef<number | null>(null);
   const onLaunchRef = useRef(onLaunch);
+  const remainingBallsRef = useRef(remainingBalls);
 
   useEffect(() => {
     onLaunchRef.current = onLaunch;
   }, [onLaunch]);
+
+  useEffect(() => {
+    remainingBallsRef.current = remainingBalls;
+  }, [remainingBalls]);
+
+  // Release held shoot state cleanly if browser window loses focus
+  useEffect(() => {
+    const handleBlur = () => setHoldingMainShoot(false);
+    window.addEventListener('blur', handleBlur);
+    return () => window.removeEventListener('blur', handleBlur);
+  }, []);
 
   // Preload all 10 goddess portraits for instant zero-flicker switching
   useEffect(() => {
@@ -246,9 +259,9 @@ export function GameplayScreen({
   const effectivePaused = paused || dockModal !== null;
   const shootDisabled = effectivePaused || isSettlingRound;
 
-  // Press-and-hold firing on the giant circular SHOOT button (single guarded interval)
+  // Press-and-hold firing on the giant circular SHOOT button (stable cadence via remainingBallsRef)
   useEffect(() => {
-    if (!holdingMainShoot || shootDisabled || remainingBalls <= 0) {
+    if (!holdingMainShoot || shootDisabled || remainingBallsRef.current <= 0) {
       if (holdTimerRef.current !== null) {
         window.clearInterval(holdTimerRef.current);
         holdTimerRef.current = null;
@@ -259,6 +272,10 @@ export function GameplayScreen({
     onLaunchRef.current();
     const delayMs = activeSkill.id === 'rapid_storm' ? 120 : 220;
     holdTimerRef.current = window.setInterval(() => {
+      if (remainingBallsRef.current <= 0) {
+        setHoldingMainShoot(false);
+        return;
+      }
       onLaunchRef.current();
     }, delayMs);
 
@@ -268,7 +285,7 @@ export function GameplayScreen({
         holdTimerRef.current = null;
       }
     };
-  }, [holdingMainShoot, shootDisabled, remainingBalls, activeSkill.id]);
+  }, [holdingMainShoot, shootDisabled, activeSkill.id]);
 
   // Unlocked goddesses for < / > arrow navigation
   const unlockedGoddesses = FIVE_GODDESSES.filter((g) => {
@@ -301,12 +318,12 @@ export function GameplayScreen({
               : 'text-pink-200';
 
   const statusThaiLabel: Record<typeof arcade.systemStatus, string> = {
-    Ready: 'Ready · พร้อมยิง',
-    Running: 'Running · กำลังยิง',
-    Paused: 'Paused · หยุดชั่วคราว',
-    Completed: 'Completed · ครบจำนวนแล้ว',
-    'Bonus Active': 'Bonus Active · โบนัสทำงาน',
-    'Bonus Expired': 'Bonus Expired · โบนัสหมดเวลา',
+    Ready: 'พร้อมยิง',
+    Running: 'กำลังยิง',
+    Paused: 'หยุดชั่วคราว',
+    Completed: 'ครบจำนวนแล้ว',
+    'Bonus Active': 'ตัวคูณอัตโนมัติทำงาน',
+    'Bonus Expired': 'สิ้นสุดช่วงตัวคูณ',
   };
 
   return (
@@ -316,24 +333,23 @@ export function GameplayScreen({
       } ${audioSettings.reducedMotion ? 'reduce-motion' : ''}`}
     >
       {/* ====================================================================
-          TOP ARCADE BANNER — Matches Reference Mockup Header
+          TOP ARCADE BANNER — 100% Thai Display Typography
          ================================================================== */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-fuchsia-400/25 bg-[#120824]/92 px-4 py-2.5 shadow-xl">
         <div className="flex items-center gap-2.5">
           <SakuraMark className="h-7 w-7 shrink-0 text-pink-400" />
           <div>
-            <div className="text-[10px] font-bold tracking-[0.22em] text-pink-200/85">
-              JAPANESE BEAUTY
+            <div className="text-[11px] font-bold tracking-wider text-pink-200/90">
+              ตู้ปาจิงโกะเทพธิดาญี่ปุ่น
             </div>
             <h1
-              className="font-display text-xl font-black leading-none tracking-wider text-white sm:text-2xl"
+              className="font-plaque neon-text-flow text-xl font-normal leading-tight tracking-wide sm:text-2xl"
               style={{
-                textShadow: lowLightMode
-                  ? 'none'
-                  : '0 0 14px rgba(244,114,182,0.55), 0 1px 2px #000',
+                backgroundImage: 'linear-gradient(90deg, #fde68a, #f9a8d4, #67e8f9, #fde68a)',
+                filter: lowLightMode ? 'none' : 'drop-shadow(0 0 12px rgba(244,114,182,0.55))',
               }}
             >
-              PACHINKO
+              ห้าเทพธิดา ปาจิงโกะ
             </h1>
           </div>
         </div>
@@ -341,19 +357,19 @@ export function GameplayScreen({
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-right">
             <div className="text-xs font-bold text-pink-100 sm:text-sm">
-              ยิงสนุก ลุ้นรับโบนัส{' '}
-              <span className="font-mono-num text-base font-black text-amber-300 sm:text-lg">
-                คูณได้สูงสุด x4
+              ยิงสนุก ตัวคูณปรับอัตโนมัติสูงสุด{' '}
+              <span className="font-plaque text-base font-normal text-amber-300 sm:text-lg">
+                ×4
               </span>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-zinc-400">
               <span className="font-semibold" style={{ color: lockedCabinet.accentColor }}>
-                {lockedCabinet.code} · {lockedCabinet.thaiName}
+                ตู้กลไกหมายเลข {lockedCabinet.id} · {lockedCabinet.thaiName}
               </span>
               <span aria-hidden="true">·</span>
               <span>สุ่มล็อกประจำรอบ</span>
               <span aria-hidden="true">·</span>
-              <span>{activeNeonTitle.title}</span>
+              <span className="font-semibold text-amber-200">เกจฟีเวอร์ {Math.max(1, feverGauge)}%</span>
             </div>
           </div>
 
@@ -368,7 +384,7 @@ export function GameplayScreen({
               }`}
             >
               <Box className="h-3.5 w-3.5 text-sky-300" />
-              {cabinetView === 'side' ? '2.5D' : 'หน้าตรง'}
+              {cabinetView === 'side' ? 'มุมเอียงสามมิติ' : 'หน้าตรง'}
             </button>
             <button
               type="button"
@@ -407,8 +423,8 @@ export function GameplayScreen({
                 <Crown className="h-4 w-4 text-amber-300" />
                 เลือกตัวละคร
               </h2>
-              <span className="text-[11px] font-semibold text-pink-200">
-                {character.name} · {character.japaneseName}
+              <span className="text-[11px] font-bold text-pink-200">
+                {character.name} · {character.element}
               </span>
             </div>
 
@@ -462,7 +478,7 @@ export function GameplayScreen({
                     disabled={!isUnlocked}
                     title={
                       isUnlocked
-                        ? `${g.name} (${g.japaneseName})`
+                        ? `${g.name} · ${g.title}`
                         : `${g.name} · ปลดล็อกที่ ${req.toLocaleString()} แต้ม`
                     }
                     onClick={() => onQuickSelectCharacter(g.id)}
@@ -510,7 +526,7 @@ export function GameplayScreen({
                   className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-400/60 bg-rose-500/25 px-2 py-0.5 text-[11px] font-bold text-rose-100 hover:bg-rose-500/40 whitespace-nowrap"
                 >
                   <Square className="h-3 w-3 fill-current" />
-                  STOP
+                  หยุด
                 </button>
               )}
             </div>
@@ -700,7 +716,7 @@ export function GameplayScreen({
                         : 'bg-emerald-400 text-zinc-950 hover:bg-emerald-300'
                     }`}
                   >
-                    {arcade.activeShootMode === 'auto' ? 'STOP' : 'START'}
+                    {arcade.activeShootMode === 'auto' ? 'หยุด' : 'เริ่ม'}
                   </button>
                 </div>
 
@@ -724,15 +740,15 @@ export function GameplayScreen({
             </div>
           </section>
 
-          {/* 3. ตัวคูณโบนัส (x2 / x3 / x4 Smooth Status Tiles) */}
+          {/* 3. ตัวคูณโบนัสอัตโนมัติ (×2 / ×3 / ×4 ปรับอัตโนมัติเท่านั้น) */}
           <section className="ng-arcade-panel rounded-2xl p-3.5">
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-white">
                 <Crown className="h-4 w-4 text-amber-300" />
-                ตัวคูณโบนัส
+                ตัวคูณอัตโนมัติ
               </h2>
               <span className="font-mono-num text-xs font-bold text-amber-300">
-                ใช้งาน: x{arcade.activeMultiplier}
+                ปรับอัตโนมัติ: ×{arcade.activeMultiplier}
               </span>
             </div>
 
@@ -768,21 +784,80 @@ export function GameplayScreen({
                       isActive ? `${item.activeClass} scale-[1.03]` : item.idleClass
                     }`}
                   >
-                    <span className="font-mono-num text-2xl font-black leading-none">
-                      x{item.val}
+                    <span className="font-plaque text-2xl font-normal leading-none">
+                      ×{item.val}
                     </span>
-                    <span className="mt-1 text-[9px] font-bold">
-                      {isActive ? 'กำลังคูณ' : item.val === 2 ? 'คอมโบ/พร' : item.val === 3 ? 'ฟีเวอร์' : 'สูงสุด'}
+                    <span className="mt-1 text-[10px] font-bold">
+                      {isActive ? 'ทำงานอยู่' : item.val === 2 ? 'คอมโบ/พร' : item.val === 3 ? 'ฟีเวอร์' : 'สูงสุด'}
                     </span>
                   </div>
                 );
               })}
             </div>
+            <p className="mt-2 text-center text-[10px] text-zinc-400">
+              ตัวคูณจะเพิ่มและลดเองอัตโนมัติตามคอมโบ ระยะทาง และโหมดฟีเวอร์
+            </p>
           </section>
         </aside>
 
         {/* ======================== CENTER COLUMN (SOLID 3D CABINET) ======================== */}
         <main className="order-1 flex flex-col xl:order-2 xl:col-span-6">
+          {/* Mobile Compact Digital LED Scoreboard & Quick +1 Coin (+10 Balls) Strip */}
+          <div className="mb-2.5 rounded-2xl border border-amber-400/35 bg-[#0c0618] p-2.5 shadow-lg xl:hidden">
+            <div className="grid grid-cols-3 gap-2">
+              <DigitalLedReadout
+                value={displayTotalScore}
+                label="คะแนนรวม"
+                color="gold"
+                size="sm"
+                minDigits={6}
+                lowLightMode={lowLightMode}
+              />
+              <DigitalLedReadout
+                value={liveSessionScore}
+                label="รอบนี้"
+                color="pink"
+                size="sm"
+                minDigits={5}
+                lowLightMode={lowLightMode}
+              />
+              <DigitalLedReadout
+                value={remainingBalls}
+                label="ลูกเหล็ก"
+                color={remainingBalls > 0 ? 'cyan' : 'rose'}
+                size="sm"
+                minDigits={3}
+                lowLightMode={lowLightMode}
+              />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-zinc-300">
+                <span className="font-mono-num text-amber-300">
+                  {coinsInserted} เหรียญ
+                </span>
+                <span className="text-zinc-600">·</span>
+                <span className="text-pink-200">คูณ ×{arcade.activeMultiplier}</span>
+                {arcade.bonusActive && (
+                  <>
+                    <span className="text-zinc-600">·</span>
+                    <span className="font-mono-num text-amber-300">
+                      {arcade.bonusTimeFormatted}
+                    </span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={effectivePaused || isSettlingRound}
+                onClick={() => onInsertCoins(1)}
+                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300/75 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-1.5 text-xs font-black text-zinc-950 shadow-md transition-transform active:scale-95 disabled:opacity-45 whitespace-nowrap shrink-0"
+              >
+                <Coins className="h-3.5 w-3.5" />
+                +1 เหรียญ (+{BALLS_PER_COIN} ลูก)
+              </button>
+            </div>
+          </div>
+
           <div className="pachinko-stage-perspective">
             <div
               className={`pachinko-cabinet-3d flex flex-col ${
@@ -796,6 +871,7 @@ export function GameplayScreen({
                 ledgerSnapshot={ledgerSnapshot}
                 character={character}
                 activeSkillId={activeSkill.id as CabinetSkillId}
+                activeNeonTitle={activeNeonTitle}
                 neonPalette={activeNeonPalette}
                 gameMode={gameMode}
                 activeMultiplier={arcade.activeMultiplier}
@@ -818,6 +894,7 @@ export function GameplayScreen({
                 lightingIntensity={lightingIntensity}
                 windmillSpeed={windmillSpeed}
                 stageDialogue={stageDialogue}
+                onOpenTitlePicker={onOpenTitlePicker}
                 onGateScored={onGateScored}
                 onPinCollision={onPinCollision}
                 onWindmillCollision={onWindmillCollision}
@@ -838,20 +915,18 @@ export function GameplayScreen({
                 ballsLaunched={ballsLaunched}
                 activeBalls={activeBalls}
                 coinsInserted={coinsInserted}
-                ballsPerCoin={ballsPerCoin}
                 releaseCount={releaseCount}
                 queuedReleaseBalls={queuedReleaseBalls}
                 windmillSpeed={windmillSpeed}
                 rapidFireActive={activeSkill.id === 'rapid_storm'}
+                lowLightMode={lowLightMode}
                 roundState={roundState}
                 disabled={effectivePaused}
-                onInsertCoin={onInsertCoin}
-                onBallsPerCoinChange={onBallsPerCoinChange}
+                onInsertCoins={onInsertCoins}
                 onReleaseCountChange={onReleaseCountChange}
                 onReleaseBatch={onReleaseBatch}
                 onStopReleaseBatch={onStopReleaseBatch}
                 onWindmillSpeedChange={onWindmillSpeedChange}
-                onRefillTray={onRefillTray}
                 onFinishSession={onFinishSession}
               />
             </div>
@@ -860,92 +935,132 @@ export function GameplayScreen({
 
         {/* ======================== RIGHT COLUMN ======================== */}
         <aside className="order-3 flex flex-col gap-3.5 xl:col-span-3">
-          {/* 1. Score & Telemetry Card (คะแนนรวม / คะแนนรอบนี้ / เหรียญที่ใช้ / เวลาที่เล่น / ระยะ / โบนัส) */}
-          <section className="ng-arcade-panel-gold rounded-2xl p-4">
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1.5 text-sm font-extrabold text-amber-200">
+          {/* 1. Japanese Hall Digital LED Scoreboard & Telemetry Card */}
+          <section className="ng-arcade-panel-gold rounded-2xl p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-200">
                 <Trophy className="h-4 w-4 text-amber-300" />
-                คะแนนรวม
+                แผงคะแนนดิจิตอล
               </div>
-              <div
-                className="font-mono-num neon-glow-gold mt-1 text-4xl font-black tracking-tight text-amber-300"
-              >
-                {displayTotalScore.toLocaleString()}
+              <span className="font-mono-num text-[10px] font-bold text-amber-300/85">
+                1 เหรียญ = {BALLS_PER_COIN} ลูก
+              </span>
+            </div>
+
+            {/* Hero Total Score LED Counter */}
+            <DigitalLedReadout
+              value={displayTotalScore}
+              label="คะแนนรวมสะสมทั้งหมด"
+              sublabel="แต้ม"
+              color="gold"
+              size="xl"
+              minDigits={7}
+              align="center"
+              lowLightMode={lowLightMode}
+            />
+
+            {/* Sub-LED Grid: Session Score & Coins Inserted */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <DigitalLedReadout
+                value={liveSessionScore}
+                label="คะแนนรอบนี้"
+                color="pink"
+                size="md"
+                minDigits={5}
+                lowLightMode={lowLightMode}
+              />
+              <DigitalLedReadout
+                value={coinsInserted}
+                label="เหรียญที่ใช้"
+                sublabel={`×${BALLS_PER_COIN} ลูก`}
+                color="gold"
+                size="md"
+                minDigits={3}
+                lowLightMode={lowLightMode}
+              />
+            </div>
+
+            {/* Clock & Bonus Countdown LED Grid */}
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <DigitalLedReadout
+                value={arcade.playElapsedFormatted}
+                label="เวลาที่เล่น"
+                color="cyan"
+                size="sm"
+                instant
+                lowLightMode={lowLightMode}
+              />
+              <DigitalLedReadout
+                value={
+                  arcade.bonusActive
+                    ? `${arcade.bonusTimeFormatted} ×${arcade.activeMultiplier}`
+                    : arcade.bonusExpired
+                      ? 'หมดเวลา'
+                      : '00:00'
+                }
+                label="เวลาตัวคูณอัตโนมัติ"
+                color={
+                  arcade.bonusActive
+                    ? 'gold'
+                    : arcade.bonusExpired
+                      ? 'rose'
+                      : 'emerald'
+                }
+                size="sm"
+                instant
+                lowLightMode={lowLightMode}
+              />
+            </div>
+
+            {/* Distance Progress Meter */}
+            <div className="mt-3 border-t border-white/10 pt-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="flex items-center gap-1 text-zinc-300">
+                  <Timer className="h-3.5 w-3.5 text-fuchsia-300" />
+                  ระยะความคืบหน้า
+                </span>
+                <span className="font-mono-num font-bold text-pink-200">
+                  {arcade.distanceMeters} / {arcade.targetDistanceMeters} ม.
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${arcade.distanceProgressPct}%`,
+                    background: 'linear-gradient(90deg, #38bdf8, #d946ef, #fbbf24)',
+                  }}
+                />
               </div>
             </div>
 
-            <div className="mt-3 space-y-2 border-t border-white/10 pt-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-zinc-300">
-                  <Star className="h-3.5 w-3.5 text-amber-300" />
-                  คะแนนรอบนี้
-                </span>
-                <strong className="font-mono-num text-sm font-extrabold text-white">
-                  {liveSessionScore.toLocaleString()}
-                </strong>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-zinc-300">
-                  <Coins className="h-3.5 w-3.5 text-amber-300" />
-                  เหรียญที่ใช้
-                </span>
-                <strong className="font-mono-num text-sm font-bold text-amber-200">
-                  {coinsInserted.toLocaleString()}
-                </strong>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-zinc-300">
-                  <Clock className="h-3.5 w-3.5 text-sky-300" />
-                  เวลาที่เล่น
-                </span>
-                <strong className="font-mono-num text-sm font-bold text-white">
-                  {arcade.playElapsedFormatted}
-                </strong>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-zinc-300">
-                  <Timer className="h-3.5 w-3.5 text-fuchsia-300" />
-                  Countdown Bonus
-                </span>
-                <strong
-                  className={`font-mono-num text-sm font-extrabold ${
-                    arcade.bonusActive
-                      ? 'text-amber-300'
-                      : arcade.bonusExpired
-                        ? 'text-rose-300'
-                        : 'text-zinc-400'
-                  }`}
-                >
-                  {arcade.bonusActive
-                    ? `${arcade.bonusTimeFormatted} (x${arcade.activeMultiplier})`
-                    : arcade.bonusExpired
-                      ? 'หมดเวลา'
-                      : '00:00'}
-                </strong>
-              </div>
-
-              {/* Distance Progress Meter */}
-              <div className="border-t border-white/10 pt-2">
+            {/* Super Fever Max Target Milestone Meter (Visible during Super Fever) */}
+            {gameMode === 'super_fever' && (
+              <div className="mt-2.5 border-t border-amber-400/25 pt-2">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-zinc-300">ระยะความคืบหน้า</span>
-                  <span className="font-mono-num font-bold text-pink-200">
-                    {arcade.distanceMeters} / {arcade.targetDistanceMeters} ม.
+                  <span className="flex items-center gap-1 font-extrabold text-amber-300">
+                    <Crown className="h-3.5 w-3.5 text-amber-300" />
+                    เป้าสูงสุด ซูเปอร์ฟีเวอร์
+                  </span>
+                  <span className="font-mono-num font-black text-amber-200">
+                    {superFeverMaxAchieved
+                      ? 'ทะลุเป้าแล้ว!'
+                      : `${superFeverRunScore.toLocaleString()} / ${superFeverMaxTarget.toLocaleString()}`}
                   </span>
                 </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-[#090513] ring-1 ring-amber-400/40">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
-                      width: `${arcade.distanceProgressPct}%`,
-                      background: 'linear-gradient(90deg, #38bdf8, #d946ef, #fbbf24)',
+                      width: `${Math.min(100, Math.round((superFeverRunScore / Math.max(1, superFeverMaxTarget)) * 100))}%`,
+                      background: superFeverMaxAchieved
+                        ? 'linear-gradient(90deg, #fde047, #f472b6, #22d3ee)'
+                        : 'linear-gradient(90deg, #f59e0b, #fde047)',
                     }}
                   />
                 </div>
               </div>
-            </div>
+            )}
           </section>
 
           {/* 2. แจ้งเตือน (Live Notification & System State Card) */}
@@ -990,23 +1105,23 @@ export function GameplayScreen({
                   holdingMainShoot ? 'ng-shoot-orb-pressed' : ''
                 }`}
               >
-                <span className="font-display text-4xl font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]">
+                <span className="font-plaque text-4xl font-normal tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]">
                   ยิง
                 </span>
                 <span className="mt-0.5 text-[10px] font-bold tracking-wider text-pink-100/95">
-                  {holdingMainShoot ? 'กำลังยิงต่อเนื่อง' : 'SHOOT · กดค้างได้'}
+                  {holdingMainShoot ? 'กำลังยิงต่อเนื่อง' : 'กดค้างเพื่อยิงรัว'}
                 </span>
               </button>
             ) : (
               <button
                 type="button"
                 disabled={shootDisabled}
-                onClick={onRefillTray}
+                onClick={() => onInsertCoins(1)}
                 className="flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-full border-4 border-amber-200 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-zinc-950 shadow-xl transition-transform active:scale-95 disabled:opacity-45 sm:h-36 sm:w-36"
               >
                 <Coins className="h-7 w-7" />
-                <span className="text-sm font-black">เติมลูกเหล็ก</span>
-                <span className="text-[10px] font-bold">+{ballsPerCoin} ลูก</span>
+                <span className="text-sm font-black">หยอด 1 เหรียญ</span>
+                <span className="text-[10px] font-extrabold">+{BALLS_PER_COIN} ลูกเหล็ก</span>
               </button>
             )}
           </div>
@@ -1051,7 +1166,7 @@ export function GameplayScreen({
                     ? arcade.stopAllShooting('หยุดโหมดยิงพิเศษแล้ว')
                     : arcade.startAutoShoot()
                 }
-                className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition-colors disabled:opacity-45 ${
+                className={`col-span-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold transition-colors disabled:opacity-45 ${
                   anySpecialRunning
                     ? 'border-rose-400/70 bg-rose-500/30 text-rose-100 hover:bg-rose-500/45'
                     : 'border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
@@ -1060,29 +1175,14 @@ export function GameplayScreen({
                 {anySpecialRunning ? (
                   <>
                     <Square className="h-3.5 w-3.5 fill-current" />
-                    STOP
+                    หยุดยิงอัตโนมัติ
                   </>
                 ) : (
                   <>
                     <Zap className="h-3.5 w-3.5" />
-                    AUTO SHOOT
+                    เปิดยิงต่อเนื่องอัตโนมัติ
                   </>
                 )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => arcade.triggerEarnedBonus()}
-                className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition-colors ${
-                  arcade.bonusActive
-                    ? 'border-amber-300 bg-amber-500/30 text-amber-100'
-                    : arcade.bonusCharges > 0
-                      ? 'border-amber-300/80 bg-amber-400/25 text-amber-100 hover:bg-amber-400/35'
-                      : 'border-white/15 bg-white/6 text-zinc-200 hover:bg-white/12'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                BONUS{arcade.bonusCharges > 0 ? ` (${arcade.bonusCharges})` : ''}
               </button>
             </div>
 
@@ -1152,7 +1252,7 @@ export function GameplayScreen({
                   >
                     <Check className="h-3 w-3" />
                   </span>
-                  ลดการสั่น (Reduce Motion)
+                  ลดการเคลื่อนไหวและสั่นไหว
                 </span>
                 <span className="text-[11px] font-semibold text-zinc-400">
                   {audioSettings.reducedMotion ? 'เปิด' : 'ปิด'}
@@ -1320,14 +1420,14 @@ export function GameplayScreen({
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 font-bold" style={{ color: lockedCabinet.accentColor }}>
                       <Cog className="h-4 w-4" />
-                      {lockedCabinet.code} · {lockedCabinet.thaiName}
+                      ตู้กลไกหมายเลข {lockedCabinet.id} · {lockedCabinet.thaiName}
                     </span>
                     <span className="text-zinc-400">
                       สถิติสูงสุด: {bestScore.toLocaleString()} แต้ม
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-zinc-300">
-                    {lockedCabinet.englishName} — {lockedCabinet.subtitle} (กลไก{' '}
+                    {lockedCabinet.subtitle} (กลไก{' '}
                     {lockedCabinet.mechanisms.length} ชิ้น · ราง {lockedCabinet.staticRails.length} เส้น ·
                     กู้คืนลูกค้างปลอดภัย {ledgerSnapshot?.totalRecoveryEvents ?? 0} ครั้ง)
                   </p>
@@ -1404,7 +1504,7 @@ export function GameplayScreen({
 
                 <div className="rounded-xl border border-white/10 bg-black/35 p-4">
                   <h3 className="text-xs font-bold text-sky-200">
-                    ช่องรับลูกเหล็กสุดท้ายของตู้ {lockedCabinet.code} ({lockedCabinet.thaiName})
+                    ช่องรับลูกเหล็กสุดท้ายของตู้หมายเลข {lockedCabinet.id} ({lockedCabinet.thaiName})
                   </h3>
                   <div className="mt-2.5 space-y-2 text-xs">
                     {lockedCabinet.collectionChannels.map((ch) => (
@@ -1422,10 +1522,10 @@ export function GameplayScreen({
                 </div>
 
                 <div className="rounded-xl border border-amber-400/25 bg-amber-500/8 p-3.5 text-xs text-zinc-200">
-                  <div className="font-bold text-amber-200">ระบบตัวคูณโบนัส x2 / x3 / x4 & ระยะเป้าหมาย</div>
+                  <div className="font-bold text-amber-200">ระบบตัวคูณอัตโนมัติ ×2 / ×3 / ×4 และเกจฟีเวอร์ 100%</div>
                   <p className="mt-1 leading-relaxed text-zinc-300">
-                    เกมจำลองเพื่อความบันเทิง 100% (เหรียญและแต้มจำลองเท่านั้น) · คอมโบ 3× หรือพรเทพธิดาเปิด x2,
-                    โหมดฟีเวอร์เปิด x3, ซูเปอร์ฟีเวอร์หรือพิชิตระยะสะสมครบ 500 ม. เปิด x4 สูงสุด!
+                    เกมจำลองเพื่อความบันเทิง 100% · ตัวคูณจะปรับขึ้นอัตโนมัติตามคอมโบ ระยะทาง และโหมดฟีเวอร์
+                    เมื่อเกจฟีเวอร์สะสมจาก 1% จนเต็ม 100% จะเปิดมินิเกมฟีเวอร์ให้เล่น 1 ครั้งโดยหยุดลูกเหล็กบนกระดานชั่วคราวแล้วกลับมานับเกจใหม่ที่ 1%
                   </p>
                 </div>
               </div>
@@ -1435,8 +1535,8 @@ export function GameplayScreen({
               <div className="mt-4 space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[
-                    { key: 'musicVolume' as const, label: 'ดนตรีประกอบ (BGM)' },
-                    { key: 'sfxVolume' as const, label: 'เสียงลูกเหล็ก & กลไก' },
+                    { key: 'musicVolume' as const, label: 'ดนตรีประกอบ' },
+                    { key: 'sfxVolume' as const, label: 'เสียงลูกเหล็กและกลไก' },
                     { key: 'voiceVolume' as const, label: 'เสียงพากย์เทพธิดา' },
                     { key: 'ambientVolume' as const, label: 'บรรยากาศฉากหลัง' },
                   ].map((slider) => (
