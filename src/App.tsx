@@ -125,6 +125,7 @@ function PachinkoArcadeApp() {
   const [coinsInserted, setCoinsInserted] = useState(0);
   const [releaseCount, setReleaseCount] = useState(10);
   const [queuedReleaseBalls, setQueuedReleaseBalls] = useState(0);
+  const [releaseMode, setReleaseMode] = useState<'scheduled' | 'single_round'>('scheduled');
   const [windmillSpeed, setWindmillSpeed] = useState(0);
   const [launchPower, setLaunchPower] = useState(64);
   const [stageDialogue, setStageDialogue] = useState('');
@@ -836,28 +837,60 @@ function PachinkoArcadeApp() {
     arcadeNotifyRef.current(`หยอด ${safeCoins} เหรียญเรียบร้อย`);
   }, []);
 
-  const handleStartBallRelease = useCallback((count: number) => {
-    soundEngine.ensureContext();
-    if (
-      roundStateRef.current === 'WAITING_FOR_BALLS' ||
-      roundStateRef.current === 'SCORING' ||
-      roundStateRef.current === 'RESULT'
-    ) {
+  const handleStartBallRelease = useCallback(
+    (count: number, mode: 'scheduled' | 'single_round' = 'scheduled') => {
+      soundEngine.ensureContext();
+      if (
+        roundStateRef.current === 'WAITING_FOR_BALLS' ||
+        roundStateRef.current === 'SCORING' ||
+        roundStateRef.current === 'RESULT'
+      ) {
+        return;
+      }
+      if (remainingBallsRef.current <= 0) {
+        arcadeNotifyRef.current('ลูกเหล็กหมดถาด · กรุณาหยอดเหรียญเพื่อเติมลูกเหล็ก');
+        return;
+      }
+      arcadeStopRef.current();
+      const toRelease = Math.max(1, Math.min(200, Math.min(count, remainingBallsRef.current)));
+      setReleaseMode(mode);
+      setQueuedReleaseBalls(toRelease);
+      arcadeNotifyRef.current(
+        mode === 'single_round'
+          ? `ยิงรอบเดียวเป็นชุด! ปล่อยลูกเหล็กรวดเดียว ${toRelease} ลูก`
+          : `ยิงเป็นชุดตามกำหนด · กำลังปล่อย ${toRelease} ลูก`
+      );
+    },
+    []
+  );
+
+  const handleStartSingleRoundBurst = useCallback(() => {
+    const burstCount = Math.min(200, Math.max(0, remainingBallsRef.current));
+    if (burstCount <= 0) {
+      soundEngine.ensureContext();
+      arcadeNotifyRef.current('ลูกเหล็กหมดถาด · กรุณาหยอดเหรียญเพื่อเติมลูกเหล็ก');
       return;
     }
-    if (remainingBallsRef.current <= 0) return;
-    const toRelease = Math.max(1, Math.min(200, Math.min(count, remainingBallsRef.current)));
-    setQueuedReleaseBalls(toRelease);
+    handleStartBallRelease(burstCount, 'single_round');
+  }, [handleStartBallRelease]);
+
+  const handleStopBallRelease = useCallback(() => {
+    soundEngine.ensureContext();
+    soundEngine.playUiClick();
+    setQueuedReleaseBalls(0);
+    setReleaseMode('scheduled');
+    arcadeNotifyRef.current('หยุดการยิงเป็นชุดแล้ว');
   }, []);
 
   const isBatchActive = queuedReleaseBalls > 0;
 
-  // Bug Fix: Stable controlled batch release loop with zero per-ball interval teardown + Rapid Storm 2× boost!
+  // Stable controlled batch release loop (supports scheduled set & ultra-fast single-round burst)
   useEffect(() => {
     if (
       screen !== 'gameplay' ||
       submittingSession ||
       customModalTab !== null ||
+      exitConfirmModal !== null ||
       superFeverCelebrationOpen ||
       feverOverlayOpen ||
       roundState === 'WAITING_FOR_BALLS' ||
@@ -868,10 +901,17 @@ function PachinkoArcadeApp() {
     }
     if (!isBatchActive) return;
 
-    const intervalMs = activeSkillId === 'rapid_storm' ? 82 : 128;
+    const intervalMs =
+      releaseMode === 'single_round'
+        ? 62
+        : activeSkillId === 'rapid_storm'
+          ? 82
+          : 128;
+
     const timer = window.setInterval(() => {
       if (remainingBallsRef.current <= 0) {
         setQueuedReleaseBalls(0);
+        setReleaseMode('scheduled');
         return;
       }
       const fired = handleLaunchBallRef.current();
@@ -885,12 +925,20 @@ function PachinkoArcadeApp() {
     screen,
     submittingSession,
     customModalTab,
+    exitConfirmModal,
     superFeverCelebrationOpen,
     feverOverlayOpen,
     roundState,
     isBatchActive,
+    releaseMode,
     activeSkillId,
   ]);
+
+  useEffect(() => {
+    if (queuedReleaseBalls === 0 && releaseMode !== 'scheduled') {
+      setReleaseMode('scheduled');
+    }
+  }, [queuedReleaseBalls, releaseMode]);
 
   const handleQuickCycleSkill = useCallback(() => {
     soundEngine.ensureContext();
@@ -1570,7 +1618,7 @@ function PachinkoArcadeApp() {
             onInsertCoins={handleInsertCoins}
             onReleaseCountChange={setReleaseCount}
             onReleaseBatch={handleStartBallRelease}
-            onStopReleaseBatch={() => setQueuedReleaseBalls(0)}
+            onStopReleaseBatch={handleStopBallRelease}
             onWindmillSpeedChange={(spd) => {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
@@ -1893,7 +1941,7 @@ function PachinkoArcadeApp() {
           }}
         />
       )}
-      {/* Mobile-Only Special Up/Down Scroll Tab (hidden on Tablet/Desktop md+) */}
+      {/* Mobile-Only Special Up/Down Scroll Tab + 2 Quick Burst Fire Buttons (hidden on Tablet/Desktop md+) */}
       <MobileScrollTab
         neonPalette={activeNeonPalette}
         reducedMotion={audioSettings.reducedMotion}
@@ -1903,6 +1951,43 @@ function PachinkoArcadeApp() {
           exitConfirmModal !== null ||
           customModalTab !== null ||
           superFeverCelebrationOpen
+        }
+        gameplayFireControls={
+          screen === 'gameplay'
+            ? {
+                remainingBalls,
+                releaseCount,
+                queuedReleaseBalls,
+                activeReleaseMode: queuedReleaseBalls > 0 ? releaseMode : null,
+                disabled:
+                  submittingSession ||
+                  roundState === 'WAITING_FOR_BALLS' ||
+                  roundState === 'SCORING' ||
+                  roundState === 'RESULT',
+                onCycleReleaseCount: () => {
+                  soundEngine.ensureContext();
+                  soundEngine.playUiClick();
+                  const presets = [5, 10, 15, 25, 50];
+                  const idx = presets.indexOf(releaseCount);
+                  const next = presets[(idx + 1) % presets.length];
+                  setReleaseCount(next);
+                },
+                onFireScheduledSet: () => {
+                  if (queuedReleaseBalls > 0 && releaseMode === 'scheduled') {
+                    handleStopBallRelease();
+                  } else {
+                    handleStartBallRelease(releaseCount, 'scheduled');
+                  }
+                },
+                onFireSingleRoundSet: () => {
+                  if (queuedReleaseBalls > 0 && releaseMode === 'single_round') {
+                    handleStopBallRelease();
+                  } else {
+                    handleStartSingleRoundBurst();
+                  }
+                },
+              }
+            : undefined
         }
       />
     </CabinetLighting>
