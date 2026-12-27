@@ -62,6 +62,7 @@ export function CabinetLighting({
 
   const isFast =
     mode === 'bonus' || mode === 'fever' || mode === 'super_fever' || mode === 'error';
+  // Static on mobile (<768px via @media query in index.css); animated on tablet & desktop (md+)
   const hAnimClass = reducedMotion
     ? ''
     : isFast
@@ -124,7 +125,7 @@ export function CabinetLighting({
         }}
       />
 
-      {/* Zone 1: Top Marquee Dual-Core Neon Tube Strip */}
+      {/* Zone 1: Top Marquee Dual-Core Neon Tube Strip (Static on mobile, animated on md+) */}
       <div
         aria-hidden="true"
         className={`fixed inset-x-0 top-0 z-40 h-[5px] ${hAnimClass} ${

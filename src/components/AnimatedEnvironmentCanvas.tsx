@@ -10,6 +10,13 @@ interface AnimatedEnvironmentCanvasProps {
   celebrationSignal: number;
 }
 
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+
+function getInitialMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
 export function AnimatedEnvironmentCanvas({
   world,
   intensity,
@@ -23,19 +30,26 @@ export function AnimatedEnvironmentCanvas({
   const renderer2dRef = useRef<EnvironmentRenderer | null>(null);
 
   const [webglFallback, setWebglFallback] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(getInitialMobileViewport);
 
   useEffect(() => {
-    const checkViewport = () => setIsMobileViewport(window.innerWidth < 768);
-    window.addEventListener('resize', checkViewport, { passive: true });
-    return () => window.removeEventListener('resize', checkViewport);
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const update = () => setIsMobileViewport(mql.matches);
+    update();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    mql.addListener(update);
+    return () => mql.removeListener(update);
   }, []);
 
+  // Desktop & Tablet (>= 768px): Full live 3D Aquarium or 2D animated canvas
+  // Mobile (< 768px): Strictly static 1-frame crisp backdrop (zero rAF loop, zero WebGL overhead)
   const use3dAquarium = world === 'aquarium' && !webglFallback && !isMobileViewport;
 
-  // Mount Three.js WebGL Neon Aquarium 3D when Aquarium world is active
+  // Mount Three.js WebGL Neon Aquarium 3D on Desktop/Tablet when Aquarium world is active
   useEffect(() => {
     if (!use3dAquarium) return;
     const container = threeContainerRef.current;
@@ -60,11 +74,13 @@ export function AnimatedEnvironmentCanvas({
       engine?.destroy();
       threeEngineRef.current = null;
     };
-    // Mount/unmount strictly when switching between 3D Aquarium and 2D Worlds
+    // Mount/unmount strictly when switching between 3D Aquarium and 2D/Static Worlds
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [use3dAquarium]);
 
-  // Mount 2D Canvas EnvironmentRenderer for Sakura, Ocean, Crystal, Festival (or WebGL fallback)
+  // Mount 2D Canvas EnvironmentRenderer:
+  // - On Mobile: renders ONE static still frame per world/intensity/resize (never starts rAF loop!)
+  // - On Desktop/Tablet: starts full animated background loop
   useEffect(() => {
     if (use3dAquarium) return;
     const canvas = canvas2dRef.current;
@@ -72,36 +88,67 @@ export function AnimatedEnvironmentCanvas({
 
     const renderer = new EnvironmentRenderer(canvas, world);
     renderer2dRef.current = renderer;
-    renderer.setOptions(intensity, reducedMotion);
-    renderer.start();
+    renderer.setOptions(intensity, isMobileViewport ? true : reducedMotion);
 
-    const handleResize = () => renderer.resize();
-    window.addEventListener('resize', handleResize);
+    if (isMobileViewport) {
+      renderer.resize(true);
+      renderer.renderStaticFrame();
+    } else {
+      renderer.start();
+    }
+
+    let resizeTimer: number | null = null;
+    const handleResize = () => {
+      if (isMobileViewport) {
+        if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          renderer.resize(true);
+          renderer.renderStaticFrame();
+        }, 120);
+      } else {
+        renderer.resize(false);
+      }
+    };
+
+    window.addEventListener('resize', handleResize, { passive: true });
     return () => {
       window.removeEventListener('resize', handleResize);
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       renderer.destroy();
       renderer2dRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [use3dAquarium]);
+  }, [use3dAquarium, isMobileViewport]);
 
   useEffect(() => {
     if (!use3dAquarium) {
-      renderer2dRef.current?.setWorld(world);
+      const r = renderer2dRef.current;
+      if (!r) return;
+      r.setWorld(world);
+      if (isMobileViewport) {
+        r.renderStaticFrame();
+      }
     }
-  }, [world, use3dAquarium]);
+  }, [world, use3dAquarium, isMobileViewport]);
 
   useEffect(() => {
     threeEngineRef.current?.setOptions(intensity, reducedMotion);
-    renderer2dRef.current?.setOptions(intensity, reducedMotion);
-  }, [intensity, reducedMotion]);
+    const r = renderer2dRef.current;
+    if (r) {
+      r.setOptions(intensity, isMobileViewport ? true : reducedMotion);
+      if (isMobileViewport) {
+        r.renderStaticFrame();
+      }
+    }
+  }, [intensity, reducedMotion, isMobileViewport]);
 
   useEffect(() => {
-    if (celebrationSignal > 0) {
+    // Keep mobile background completely still even during celebrations
+    if (celebrationSignal > 0 && !isMobileViewport) {
       threeEngineRef.current?.triggerCelebration(1);
       renderer2dRef.current?.triggerCelebration(1);
     }
-  }, [celebrationSignal]);
+  }, [celebrationSignal, isMobileViewport]);
 
   if (use3dAquarium) {
     return (

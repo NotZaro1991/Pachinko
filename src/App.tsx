@@ -4,6 +4,7 @@ import { CabinetCustomizationModal } from './components/CabinetCustomizationModa
 import { CabinetLighting } from './components/CabinetLighting';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeverStageScreen } from './components/FeverStageScreen';
+import { MobileScrollTab } from './components/MobileScrollTab';
 import type { PachinkoBoardHandle } from './components/PachinkoBoard';
 import { BALLS_PER_COIN } from './components/RotaryLauncher';
 import { SuperFeverMaxCelebration } from './components/SuperFeverMaxCelebration';
@@ -1892,6 +1893,18 @@ function PachinkoArcadeApp() {
           }}
         />
       )}
+      {/* Mobile-Only Special Up/Down Scroll Tab (hidden on Tablet/Desktop md+) */}
+      <MobileScrollTab
+        neonPalette={activeNeonPalette}
+        reducedMotion={audioSettings.reducedMotion}
+        routeKey={screen}
+        hidden={
+          feverOverlayOpen ||
+          exitConfirmModal !== null ||
+          customModalTab !== null ||
+          superFeverCelebrationOpen
+        }
+      />
     </CabinetLighting>
   );
 }

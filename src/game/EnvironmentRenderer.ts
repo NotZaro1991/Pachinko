@@ -267,9 +267,14 @@ export class EnvironmentRenderer {
     }
   }
 
-  public resize(): void {
+  public resize(isStaticMobile = false): void {
     const isMobile = window.innerWidth < 768;
-    const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    // Static mobile backdrop only draws once on mount/world-change/resize, so use crisp DPR up to 1.5
+    const dpr = isStaticMobile
+      ? Math.min(window.devicePixelRatio || 1, 1.5)
+      : isMobile
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 1.5);
     this.width = Math.max(320, window.innerWidth);
     this.height = Math.max(480, window.innerHeight);
     this.canvas.width = Math.floor(this.width * dpr);
@@ -1082,6 +1087,17 @@ export class EnvironmentRenderer {
       this.drawFestivalWorld();
     }
     this.drawFireworks();
+  }
+
+  /**
+   * Renders a single crisp static frame with zero animation loop (used on Mobile-only still backdrop).
+   */
+  public renderStaticFrame(): void {
+    if (this.destroyed) return;
+    this.elapsed = 1.6;
+    this.celebrationBoost = 0;
+    this.fireworks = [];
+    this.render();
   }
 
   public start(): void {

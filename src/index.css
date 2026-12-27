@@ -139,7 +139,11 @@
   }
 
   .animate-neon-sheen,
-  .animate-neon-breathe {
+  .animate-neon-breathe,
+  .animate-rgb-flow,
+  .animate-rgb-flow-fast,
+  .animate-rgb-vertical,
+  .animate-rgb-vertical-fast {
     animation: none !important;
   }
 }
