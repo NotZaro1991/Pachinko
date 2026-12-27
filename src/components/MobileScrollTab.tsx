@@ -223,8 +223,8 @@ export function MobileScrollTab({
 
   return (
     <aside
-      aria-label="แท็บเลื่อนหน้าจอและปุ่มยิงชุดสำหรับมือถือ"
-      className="pointer-events-none fixed right-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 flex items-center md:hidden"
+      aria-label="แท็บเลื่อนหน้าจอและปุ่มยิงชุดด้านข้าง"
+      className="pointer-events-none fixed right-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 flex items-center md:bottom-auto md:top-1/2 md:-translate-y-1/2"
     >
       {/* Collapsed Handle: Compact Neon Pull-Tab Flush on Right Edge */}
       {collapsed ? (
@@ -232,7 +232,8 @@ export function MobileScrollTab({
           type="button"
           onClick={() => setCollapsed(false)}
           aria-label="เปิดแท็บเลื่อนขึ้นลงและปุ่มยิงชุด"
-          className="pointer-events-auto relative flex min-h-[60px] w-10 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-l-2xl border-y-2 border-l-2 bg-[#120824]/95 px-1 text-cyan-200 shadow-2xl transition-transform active:scale-95"
+          title="เปิดแท็บปุ่มด้านข้าง"
+          className="pointer-events-auto relative flex min-h-[60px] w-10 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-l-2xl border-y-2 border-l-2 bg-[#120824]/95 px-1 text-cyan-200 shadow-2xl transition-all hover:brightness-115 active:scale-95 md:w-11"
           style={{
             borderColor: `${neonPalette.primary}99`,
             boxShadow: `0 6px 20px rgba(0,0,0,0.75), -2px 0 14px ${neonPalette.glowRgba.replace(/0\.\d+\)/, '0.28)')}`,
@@ -272,8 +273,8 @@ export function MobileScrollTab({
             />
           </div>
 
-          {/* Single Unified Vertical Column: Scroll Up/Down + 2 Burst-Fire Buttons */}
-          <div className="flex flex-col items-center gap-1 overflow-y-auto p-1.5">
+          {/* Single Unified Vertical Column: Scroll Up/Down + 2 Burst-Fire Buttons (Mobile & PC) */}
+          <div className="flex flex-col items-center gap-1 overflow-y-auto p-1.5 md:gap-1.5 md:p-2">
             {/* Collapse Tab Button */}
             <button
               type="button"
@@ -281,8 +282,9 @@ export function MobileScrollTab({
                 stopContinuousHold();
                 setCollapsed(true);
               }}
-              aria-label="พับเก็บแท็บเลื่อน"
-              className="flex h-6 w-[52px] shrink-0 cursor-pointer touch-manipulation items-center justify-center gap-0.5 rounded-lg border border-white/10 bg-white/6 text-[10px] font-bold text-zinc-300 transition-transform active:scale-95"
+              aria-label="พับเก็บแท็บด้านข้าง"
+              title="พับเก็บแท็บด้านข้าง"
+              className="flex h-6 w-[52px] shrink-0 cursor-pointer touch-manipulation items-center justify-center gap-0.5 rounded-lg border border-white/10 bg-white/6 text-[10px] font-bold text-zinc-300 transition-all hover:bg-white/15 active:scale-95 md:h-7 md:w-[58px]"
             >
               <span>ซ่อน</span>
               <ChevronRight className="h-3 w-3 text-cyan-300" />
@@ -294,10 +296,11 @@ export function MobileScrollTab({
               onClick={scrollToTop}
               disabled={scrollState.atTop}
               aria-label="เลื่อนไปบนสุด"
-              className="flex min-h-[34px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center rounded-xl border border-purple-400/35 bg-[#1b0e36] text-zinc-100 transition-transform active:scale-95 disabled:opacity-35"
+              title="เลื่อนไปบนสุด"
+              className="flex min-h-[34px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center rounded-xl border border-purple-400/35 bg-[#1b0e36] text-zinc-100 transition-all hover:border-amber-300/60 hover:bg-[#26144a] active:scale-95 disabled:opacity-35 md:min-h-[38px] md:w-[58px]"
             >
               <ChevronsUp className="h-3.5 w-3.5 text-amber-300" />
-              <span className="text-[9px] font-extrabold leading-none">บนสุด</span>
+              <span className="text-[9px] font-extrabold leading-none md:text-[10px]">บนสุด</span>
             </button>
 
             {/* Step / Hold Scroll UP */}
@@ -309,7 +312,8 @@ export function MobileScrollTab({
               onPointerCancel={stopContinuousHold}
               onLostPointerCapture={stopContinuousHold}
               aria-label="แตะหรือกดค้างเพื่อเลื่อนขึ้น"
-              className={`flex min-h-[44px] w-[52px] shrink-0 cursor-pointer touch-none select-none flex-col items-center justify-center rounded-xl border-2 text-white transition-transform disabled:opacity-35 ${
+              title="คลิกหรือกดค้างเพื่อเลื่อนขึ้น"
+              className={`flex min-h-[44px] w-[52px] shrink-0 cursor-pointer touch-none select-none flex-col items-center justify-center rounded-xl border-2 text-white transition-all hover:brightness-115 disabled:opacity-35 md:min-h-[46px] md:w-[58px] ${
                 holdingDir === 'up'
                   ? 'scale-95 border-cyan-200 bg-cyan-500/45'
                   : 'border-cyan-400/55 bg-gradient-to-b from-cyan-500/30 to-purple-700/40 active:scale-95'
@@ -328,7 +332,8 @@ export function MobileScrollTab({
               onPointerCancel={stopContinuousHold}
               onLostPointerCapture={stopContinuousHold}
               aria-label="แตะหรือกดค้างเพื่อเลื่อนลง"
-              className={`flex min-h-[44px] w-[52px] shrink-0 cursor-pointer touch-none select-none flex-col items-center justify-center rounded-xl border-2 text-white transition-transform disabled:opacity-35 ${
+              title="คลิกหรือกดค้างเพื่อเลื่อนลง"
+              className={`flex min-h-[44px] w-[52px] shrink-0 cursor-pointer touch-none select-none flex-col items-center justify-center rounded-xl border-2 text-white transition-all hover:brightness-115 disabled:opacity-35 md:min-h-[46px] md:w-[58px] ${
                 holdingDir === 'down'
                   ? 'scale-95 border-pink-200 bg-pink-500/45'
                   : 'border-fuchsia-400/55 bg-gradient-to-b from-purple-700/40 to-fuchsia-600/35 active:scale-95'
@@ -344,9 +349,10 @@ export function MobileScrollTab({
               onClick={scrollToBottom}
               disabled={scrollState.atBottom}
               aria-label="เลื่อนไปล่างสุด"
-              className="flex min-h-[34px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center rounded-xl border border-purple-400/35 bg-[#1b0e36] text-zinc-100 transition-transform active:scale-95 disabled:opacity-35"
+              title="เลื่อนไปล่างสุด"
+              className="flex min-h-[34px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center rounded-xl border border-purple-400/35 bg-[#1b0e36] text-zinc-100 transition-all hover:border-amber-300/60 hover:bg-[#26144a] active:scale-95 disabled:opacity-35 md:min-h-[38px] md:w-[58px]"
             >
-              <span className="text-[9px] font-extrabold leading-none">ล่างสุด</span>
+              <span className="text-[9px] font-extrabold leading-none md:text-[10px]">ล่างสุด</span>
               <ChevronsDown className="h-3.5 w-3.5 text-amber-300" />
             </button>
 
@@ -361,7 +367,8 @@ export function MobileScrollTab({
                   disabled={fire.disabled}
                   onClick={fire.onCycleReleaseCount}
                   aria-label={`เปลี่ยนจำนวนยิงชุดตามกำหนด ปัจจุบัน ${fire.releaseCount} ลูก`}
-                  className="flex h-6 w-[52px] shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-lg border border-amber-300/45 bg-amber-500/15 px-1 text-[9px] font-black text-amber-200 transition-transform active:scale-95 disabled:opacity-40"
+                  title="คลิกเพื่อเปลี่ยนจำนวนลูกเหล็กต่อชุด (5 / 10 / 15 / 25 / 50)"
+                  className="flex h-6 w-[52px] shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-lg border border-amber-300/45 bg-amber-500/15 px-1 text-[9px] font-black text-amber-200 transition-all hover:bg-amber-500/28 active:scale-95 disabled:opacity-40 md:h-7 md:w-[58px] md:text-[10px]"
                 >
                   ชุด {fire.releaseCount}
                 </button>
@@ -376,7 +383,8 @@ export function MobileScrollTab({
                       ? `หยุดยิงเป็นชุดตามกำหนด เหลือ ${fire.queuedReleaseBalls} ลูก`
                       : `ยิงเป็นชุดตามกำหนด ${scheduledTargetCount} ลูก`
                   }
-                  className={`flex min-h-[48px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-0.5 py-1 text-center transition-transform active:scale-95 disabled:opacity-35 ${
+                  title="ยิงลูกเหล็กเป็นชุดตามจำนวนที่กำหนด (กดซ้ำเพื่อหยุด)"
+                  className={`flex min-h-[48px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-0.5 py-1 text-center transition-all hover:brightness-115 active:scale-95 disabled:opacity-35 md:min-h-[52px] md:w-[58px] ${
                     isScheduledRunning
                       ? 'border-rose-300 bg-rose-500/35 text-rose-50 shadow-[0_0_12px_rgba(244,63,94,0.45)]'
                       : 'border-amber-300/75 bg-gradient-to-b from-amber-400/30 to-orange-600/35 text-amber-50'
@@ -387,10 +395,10 @@ export function MobileScrollTab({
                   ) : (
                     <Layers className="h-3.5 w-3.5 text-amber-200" />
                   )}
-                  <span className="text-[9px] font-black leading-none">
+                  <span className="text-[9px] font-black leading-none md:text-[10px]">
                     {isScheduledRunning ? 'หยุดชุด' : 'ตามกำหนด'}
                   </span>
-                  <span className="font-mono-num text-[9px] font-extrabold leading-none text-amber-200">
+                  <span className="font-mono-num text-[9px] font-extrabold leading-none text-amber-200 md:text-[10px]">
                     {isScheduledRunning ? `${fire.queuedReleaseBalls}` : `${scheduledTargetCount} ลูก`}
                   </span>
                 </button>
@@ -405,7 +413,8 @@ export function MobileScrollTab({
                       ? `หยุดยิงรอบเดียวเป็นชุด เหลือ ${fire.queuedReleaseBalls} ลูก`
                       : `ยิงรอบเดียวเป็นชุด รัว ${singleRoundTargetCount} ลูก`
                   }
-                  className={`flex min-h-[48px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-0.5 py-1 text-center transition-transform active:scale-95 disabled:opacity-35 ${
+                  title="ยิงลูกเหล็กทั้งหมดในถาดรวดเดียวเป็นชุดความเร็วสูง (กดซ้ำเพื่อหยุด)"
+                  className={`flex min-h-[48px] w-[52px] shrink-0 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-0.5 py-1 text-center transition-all hover:brightness-115 active:scale-95 disabled:opacity-35 md:min-h-[52px] md:w-[58px] ${
                     isSingleRoundRunning
                       ? 'border-rose-300 bg-rose-500/35 text-rose-50 shadow-[0_0_12px_rgba(244,63,94,0.45)]'
                       : 'border-fuchsia-300/75 bg-gradient-to-b from-fuchsia-500/35 to-pink-600/40 text-pink-50'
@@ -416,10 +425,10 @@ export function MobileScrollTab({
                   ) : (
                     <Flame className="h-3.5 w-3.5 text-pink-200" />
                   )}
-                  <span className="text-[9px] font-black leading-none">
+                  <span className="text-[9px] font-black leading-none md:text-[10px]">
                     {isSingleRoundRunning ? 'หยุดรัว' : 'รอบเดียว'}
                   </span>
-                  <span className="font-mono-num text-[9px] font-extrabold leading-none text-pink-200">
+                  <span className="font-mono-num text-[9px] font-extrabold leading-none text-pink-200 md:text-[10px]">
                     {isSingleRoundRunning
                       ? `${fire.queuedReleaseBalls}`
                       : `รัว ${singleRoundTargetCount}`}

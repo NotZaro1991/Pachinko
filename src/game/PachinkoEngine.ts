@@ -1962,6 +1962,7 @@ export class PachinkoEngine {
   }
 
   private updateEffects(dtSec: number): void {
+    if (dtSec <= 0) return;
     this.timeElapsed += dtSec;
 
     if (this.shakeMag > 0) {
@@ -2024,9 +2025,9 @@ export class PachinkoEngine {
         ring.active = false;
         continue;
       }
-      const t = ring.life / ring.maxLife;
+      const t = Math.max(0, Math.min(1, ring.life / Math.max(0.001, ring.maxLife)));
       const eased = 1 - (1 - t) * (1 - t);
-      ring.radius = 6 + (ring.maxRadius - 6) * eased;
+      ring.radius = Math.max(0.5, 6 + (ring.maxRadius - 6) * eased);
     }
 
     for (let i = this.floatingScores.length - 1; i >= 0; i--) {
@@ -2596,8 +2597,8 @@ export class PachinkoEngine {
     // 10. Object-Pooled Energy Shockwave Rings
     for (let i = 0; i < this.shockwaves.length; i++) {
       const ring = this.shockwaves[i];
-      if (!ring.active) continue;
-      const alpha = Math.max(0, 1 - ring.life / ring.maxLife);
+      if (!ring.active || ring.radius <= 0) continue;
+      const alpha = Math.max(0, Math.min(1, 1 - ring.life / Math.max(0.001, ring.maxLife)));
       ctx.save();
       ctx.globalAlpha = alpha * 0.88;
       ctx.strokeStyle = ring.color;
@@ -2605,7 +2606,7 @@ export class PachinkoEngine {
       ctx.shadowColor = ring.color;
       ctx.shadowBlur = 12 * this.lightingIntensity;
       ctx.beginPath();
-      ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+      ctx.arc(ring.x, ring.y, Math.max(0.5, ring.radius), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -2664,7 +2665,15 @@ export class PachinkoEngine {
         ctx.fillStyle = p.color;
         if (p.shape === 'petal') {
           ctx.beginPath();
-          ctx.ellipse(0, 0, p.size * 1.1, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            0,
+            0,
+            Math.max(0.5, p.size * 1.1),
+            Math.max(0.5, p.size * 0.55),
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
         } else if (p.shape === 'crystal') {
           ctx.beginPath();
@@ -2676,7 +2685,7 @@ export class PachinkoEngine {
           ctx.fill();
         } else {
           ctx.beginPath();
-          ctx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
+          ctx.arc(0, 0, Math.max(0.5, p.size * 0.65), 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -2737,7 +2746,7 @@ export class PachinkoEngine {
           this.currentFps = this.fpsRingSum / this.fpsRingCount;
         }
 
-        const clampedDt = Math.min(rawDt, 48);
+        const clampedDt = Math.max(0, Math.min(rawDt, 48));
         this.accumulator += clampedDt;
         let subSteps = 0;
         while (this.accumulator >= FIXED_DT && subSteps < 6) {

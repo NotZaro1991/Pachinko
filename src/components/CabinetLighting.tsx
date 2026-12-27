@@ -60,20 +60,6 @@ export function CabinetLighting({
     }
   };
 
-  const isFast =
-    mode === 'bonus' || mode === 'fever' || mode === 'super_fever' || mode === 'error';
-  // Static on mobile (<768px via @media query in index.css); animated on tablet & desktop (md+)
-  const hAnimClass = reducedMotion
-    ? ''
-    : isFast
-      ? 'animate-rgb-flow-fast'
-      : 'animate-rgb-flow';
-  const vAnimClass = reducedMotion
-    ? ''
-    : isFast
-      ? 'animate-rgb-vertical-fast'
-      : 'animate-rgb-vertical';
-
   const opacity = Math.min(1, Math.max(0.28, intensity * (mode === 'idle' ? 0.82 : 1)));
 
   const glowColor =
@@ -94,7 +80,7 @@ export function CabinetLighting({
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#04060d]">
-      {/* Real-time 2.5D / 3D Animated Environment Canvas (5 Living Worlds) */}
+      {/* Static Still-Scene Environment Backdrop (Zero Background Animation on Mobile & PC) */}
       <AnimatedEnvironmentCanvas
         world={world}
         intensity={intensity}
@@ -102,12 +88,10 @@ export function CabinetLighting({
         celebrationSignal={celebrationSignal}
       />
 
-      {/* Atmospheric Dual-Tone Neon Corner Stage Spotlights (Desktop GPU only — skipped on mobile for 60fps) */}
+      {/* Static Atmospheric Corner Stage Spotlights */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed -left-24 -top-24 z-[3] hidden h-[420px] w-[420px] rounded-full blur-[110px] md:block ${
-          reducedMotion ? '' : 'animate-neon-breathe'
-        }`}
+        className="pointer-events-none fixed -left-24 -top-24 z-[3] hidden h-[420px] w-[420px] rounded-full blur-[110px] md:block"
         style={{
           background: `radial-gradient(circle, ${glowColor} 0%, transparent 72%)`,
           opacity: Math.min(0.42, 0.22 * intensity),
@@ -115,22 +99,17 @@ export function CabinetLighting({
       />
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed -right-24 top-12 z-[3] hidden h-[440px] w-[440px] rounded-full blur-[115px] md:block ${
-          reducedMotion ? '' : 'animate-neon-breathe'
-        }`}
+        className="pointer-events-none fixed -right-24 top-12 z-[3] hidden h-[440px] w-[440px] rounded-full blur-[115px] md:block"
         style={{
           background: `radial-gradient(circle, ${secondaryGlow} 0%, transparent 72%)`,
           opacity: Math.min(0.4, 0.2 * intensity),
-          animationDelay: '1.6s',
         }}
       />
 
-      {/* Zone 1: Top Marquee Dual-Core Neon Tube Strip (Static on mobile, animated on md+) */}
+      {/* Zone 1: Top Static Neon Tube Strip */}
       <div
         aria-hidden="true"
-        className={`fixed inset-x-0 top-0 z-40 h-[5px] ${hAnimClass} ${
-          mode === 'bonus' && !reducedMotion ? 'animate-fever-pulse' : ''
-        }`}
+        className="fixed inset-x-0 top-0 z-40 h-[5px]"
         style={{
           backgroundImage: getHorizontalGradient(),
           opacity,
@@ -138,10 +117,10 @@ export function CabinetLighting({
         }}
       />
 
-      {/* Zone 2: Left Cabinet Border Neon Glass Pillar */}
+      {/* Zone 2: Left Static Cabinet Border Neon Pillar */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-y-0 left-0 z-30 hidden w-[6px] md:block ${vAnimClass}`}
+        className="pointer-events-none fixed inset-y-0 left-0 z-30 hidden w-[6px] md:block"
         style={{
           backgroundImage: getVerticalGradient(),
           opacity: opacity * 0.96,
@@ -149,10 +128,10 @@ export function CabinetLighting({
         }}
       />
 
-      {/* Zone 3: Right Cabinet Border Neon Glass Pillar */}
+      {/* Zone 3: Right Static Cabinet Border Neon Pillar */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-y-0 right-0 z-30 hidden w-[6px] md:block ${vAnimClass}`}
+        className="pointer-events-none fixed inset-y-0 right-0 z-30 hidden w-[6px] md:block"
         style={{
           backgroundImage: getVerticalGradient(),
           opacity: opacity * 0.96,
@@ -160,7 +139,7 @@ export function CabinetLighting({
         }}
       />
 
-      {/* Zone 4: Subtle Vignette Contrast Scrim (preserves legibility while showcasing the 3D animated world) */}
+      {/* Zone 4: Subtle Static Vignette Contrast Scrim */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[2]"
@@ -175,10 +154,10 @@ export function CabinetLighting({
       {/* Main Cabinet Content */}
       <div className="relative z-10 flex min-h-screen flex-col">{children}</div>
 
-      {/* Zone 5: Bottom Cabinet Neon Tube Trim */}
+      {/* Zone 5: Bottom Static Cabinet Neon Tube Trim */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[5px] ${hAnimClass}`}
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[5px]"
         style={{
           backgroundImage: getHorizontalGradient(),
           opacity: opacity * 0.96,
