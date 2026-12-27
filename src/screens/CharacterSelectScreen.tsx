@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Images, Lock, Play, Sparkles, Volume2 } from 'lucide-react';
 import { GoddessAlbumModal } from '../components/GoddessAlbumModal';
 import {
@@ -16,6 +16,7 @@ interface CharacterSelectScreenProps {
   onSelectCharacter: (id: CharacterId) => void;
   onPlayWithCharacter: (id: CharacterId) => void;
   onPreviewVoice: (character: GoddessCharacter, line: string) => void;
+  onRegisterBackInterceptor?: (fn: (() => boolean) | null) => void;
 }
 
 export function CharacterSelectScreen({
@@ -24,10 +25,24 @@ export function CharacterSelectScreen({
   onSelectCharacter,
   onPlayWithCharacter,
   onPreviewVoice,
+  onRegisterBackInterceptor,
 }: CharacterSelectScreenProps) {
   const [focusedId, setFocusedId] = useState<CharacterId>(profile.selectedCharacterId);
   const [animKey, setAnimKey] = useState(0);
   const [albumOpen, setAlbumOpen] = useState(false);
+
+  useEffect(() => {
+    if (!onRegisterBackInterceptor) return;
+    if (albumOpen) {
+      onRegisterBackInterceptor(() => {
+        setAlbumOpen(false);
+        return true;
+      });
+    } else {
+      onRegisterBackInterceptor(null);
+    }
+    return () => onRegisterBackInterceptor(null);
+  }, [albumOpen, onRegisterBackInterceptor]);
 
   const focused = FIVE_GODDESSES.find((g) => g.id === focusedId) || FIVE_GODDESSES[0];
 
@@ -53,7 +68,7 @@ export function CharacterSelectScreen({
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-semibold tracking-wider text-pink-300">
@@ -145,7 +160,7 @@ export function CharacterSelectScreen({
           <button
             type="button"
             onClick={() => setAlbumOpen(true)}
-            className="absolute bottom-4 left-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-pink-300/45 bg-black/75 px-3.5 py-2 text-xs font-bold text-pink-100 backdrop-blur-md transition-colors hover:bg-pink-500/30"
+            className="absolute bottom-4 left-4 inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-300/45 bg-black/75 px-3.5 py-2 text-xs font-bold text-pink-100 backdrop-blur-md transition-all hover:bg-pink-500/30 active:scale-95"
           >
             <Images className="h-4 w-4 text-pink-300" />
             อัลบั้มภาพ 7 มุม ({focusedPoseCount}/{GODDESS_POSE_CATALOG.length})
@@ -232,7 +247,7 @@ export function CharacterSelectScreen({
                     key={label}
                     type="button"
                     onClick={() => onPreviewVoice(focused, line)}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-left text-xs text-zinc-200 transition-colors hover:bg-white/10"
+                    className="flex min-h-[44px] cursor-pointer touch-manipulation items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-left text-xs text-zinc-200 transition-all hover:bg-white/10 active:scale-[0.98]"
                   >
                     <span className="truncate font-medium">{label}</span>
                     <Volume2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
@@ -250,7 +265,7 @@ export function CharacterSelectScreen({
                 <button
                   type="button"
                   onClick={() => onPlayWithCharacter(focused.id)}
-                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
                   style={{
                     background: `linear-gradient(135deg, ${focused.primaryColor}, ${focused.secondaryColor})`,
                   }}
@@ -261,7 +276,7 @@ export function CharacterSelectScreen({
                 <button
                   type="button"
                   onClick={() => setAlbumOpen(true)}
-                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/40 bg-pink-500/15 px-4 py-3 text-sm font-semibold text-pink-100 hover:bg-pink-500/25 whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/40 bg-pink-500/15 px-4 py-3 text-sm font-semibold text-pink-100 transition-transform hover:bg-pink-500/25 active:scale-95 whitespace-nowrap shrink-0"
                 >
                   <Images className="h-4 w-4" />
                   อัลบั้ม 7 มุม ({focusedPoseCount}/7)
@@ -270,7 +285,7 @@ export function CharacterSelectScreen({
                   <button
                     type="button"
                     onClick={() => onSelectCharacter(focused.id)}
-                    className="min-h-[46px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-zinc-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+                    className="min-h-[48px] cursor-pointer touch-manipulation rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-zinc-100 transition-transform hover:bg-white/10 active:scale-95 whitespace-nowrap shrink-0"
                   >
                     ตั้งประจำตู้
                   </button>

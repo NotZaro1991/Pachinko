@@ -48,7 +48,7 @@ export function MainMenuScreen({
     activeGoddess.dialogues.greeting;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8">
       {/* Hero Split */}
       <section className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
         {/* Left: Title, Active Goddess Greeting, Primary Launch CTA */}
@@ -87,8 +87,7 @@ export function MainMenuScreen({
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-200 sm:text-base">
               สัมผัสฟิสิกส์ลูกเหล็กสมจริง 10 เทพธิดาพร้อมอัลบั้มภาพ 7 มุมใบหน้าเดิม คันโยกหมุนปรับแรงยิง
-              ใบพัดความเร็วสูง 6 ตัว สกิลตู้ 10 แบบ ป้ายฉายาประดับยอดตู้ 30 แบบ โหมดฟีเวอร์ลับเมื่อสะสมเกจครบ 100%
-              และคลังนิยายโรแมนติกผู้ใหญ่ 20+ ครบ 70 บทไม่ซ้ำใคร
+              ใบพัดปรับระดับความเร็ว สกิลตู้ 10 แบบ ป้ายฉายาประดับยอดตู้ 30 แบบ และโหมดฟีเวอร์ลับเมื่อสะสมเกจครบ 100%
             </p>
 
             {/* Active Goddess Quote */}
@@ -115,7 +114,7 @@ export function MainMenuScreen({
             <button
               type="button"
               onClick={onStartPlay}
-              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 whitespace-nowrap shrink-0"
               style={{
                 background: `linear-gradient(135deg, ${activeGoddess.primaryColor}, ${activeGoddess.secondaryColor})`,
                 boxShadow: `0 8px 26px ${activeGoddess.accentGlow.replace(/0\.\d+\)/, '0.45)')}`,
@@ -127,18 +126,18 @@ export function MainMenuScreen({
             <button
               type="button"
               onClick={() => onNavigate('novel')}
-              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border-2 border-fuchsia-400 bg-gradient-to-r from-[#280b3c] to-[#1a0a2e] px-5 py-3 text-sm font-extrabold text-fuchsia-100 transition-transform hover:-translate-y-0.5 hover:text-white active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border-2 border-fuchsia-400 bg-gradient-to-r from-[#280b3c] to-[#1a0a2e] px-5 py-3 text-sm font-extrabold text-fuchsia-100 transition-transform hover:-translate-y-0.5 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0"
               style={{
                 boxShadow: '0 4px 0 #070312, 0 0 20px rgba(232, 121, 249, 0.34)',
               }}
             >
               <BookHeart className="h-4 w-4 text-pink-300" />
-              คลังนิยายโรแมนติก 20+
+              คลังนิยาย
             </button>
             <button
               type="button"
               onClick={() => onNavigate('characters')}
-              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/30 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/30 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 transition-all hover:bg-white/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0"
             >
               เลือกเทพธิดา
             </button>
@@ -209,7 +208,7 @@ export function MainMenuScreen({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-black/50 p-1">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-black/50 p-1.5">
             {WORLD_ORDER.map((wid) => {
               const meta = WORLD_METADATA[wid];
               const isSelected = activeWorld === wid;
@@ -218,7 +217,7 @@ export function MainMenuScreen({
                   key={wid}
                   type="button"
                   onClick={() => onSelectWorld(wid)}
-                  className={`min-h-[34px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] cursor-pointer touch-manipulation rounded-lg px-3.5 py-2 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
                     isSelected ? 'bg-white text-zinc-950' : 'text-zinc-300 hover:text-white'
                   }`}
                 >
@@ -246,7 +245,7 @@ export function MainMenuScreen({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {NEON_PALETTES.map((pal) => {
               const isSelected = pal.id === activeNeonPalette.id;
               return (
@@ -254,7 +253,7 @@ export function MainMenuScreen({
                   key={pal.id}
                   type="button"
                   onClick={() => onSelectNeonPalette(pal.id)}
-                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0"
                   style={{
                     borderColor: isSelected ? pal.primary : 'rgba(255,255,255,0.14)',
                     background: isSelected

@@ -157,17 +157,19 @@ export function GoddessAlbumModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 backdrop-blur-md sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={`อัลบั้มภาพ 7 มุมของ ${character.name}`}
+      onClick={onClose}
     >
       <div
-        className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border bg-[#0c0618]/96 shadow-2xl"
+        className="animate-modal-enter relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border bg-[#0c0618]/96 shadow-2xl"
         style={{
           borderColor: `${character.primaryColor}66`,
           boxShadow: `0 0 60px ${character.accentGlow.replace(/0\.\d+\)/, '0.35)')}`,
         }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Bar */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
@@ -191,7 +193,7 @@ export function GoddessAlbumModal({
             type="button"
             onClick={onClose}
             aria-label="ปิดอัลบั้มภาพ"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/5 text-zinc-300 transition-colors hover:bg-white/15 hover:text-white"
+            className="flex h-11 w-11 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-white/5 text-zinc-200 transition-all hover:bg-white/15 hover:text-white active:scale-95"
           >
             <X className="h-5 w-5" />
           </button>
@@ -281,7 +283,7 @@ export function GoddessAlbumModal({
                 type="button"
                 disabled={!selectedStatus.unlocked}
                 onClick={handleRegenerateVariation}
-                className="inline-flex min-h-[42px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-zinc-950 transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex min-h-[44px] flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-zinc-950 transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
                 style={{
                   background: `linear-gradient(135deg, ${character.primaryColor}, ${character.secondaryColor})`,
                 }}
@@ -294,7 +296,7 @@ export function GoddessAlbumModal({
                 type="button"
                 disabled={!selectedStatus.unlocked}
                 onClick={handleDownloadHd}
-                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-100 hover:bg-white/12 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-100 transition-transform hover:bg-white/12 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
               >
                 <Download className="h-4 w-4" />
                 ดาวน์โหลด HD
@@ -304,7 +306,7 @@ export function GoddessAlbumModal({
                 <button
                   type="button"
                   onClick={() => onPlayVoice(character, character.dialogues.fever)}
-                  className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/12"
+                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-200 transition-transform hover:bg-white/12 active:scale-95"
                   title="ฟังเสียงตัวละคร"
                 >
                   <Volume2 className="h-4 w-4" />
@@ -440,11 +442,11 @@ export function GoddessAlbumModal({
               alt={`${character.name} — ${selectedPose.title}`}
               className="max-h-[84vh] w-auto rounded-2xl border border-pink-400/50 object-contain shadow-[0_0_55px_rgba(255,62,157,0.45)]"
             />
-            <div className="mt-3 flex items-center gap-3">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={handleRegenerateVariation}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-amber-400 px-4 py-2 text-xs font-bold text-zinc-950"
+                className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-transform active:scale-95"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 เจนมุมแสงใหม่
@@ -452,7 +454,7 @@ export function GoddessAlbumModal({
               <button
                 type="button"
                 onClick={handleDownloadHd}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-transform hover:bg-white/20 active:scale-95"
               >
                 <Download className="h-3.5 w-3.5" />
                 บันทึกภาพ HD
@@ -460,7 +462,7 @@ export function GoddessAlbumModal({
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/20"
+                className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-zinc-200 transition-transform hover:bg-white/20 active:scale-95"
               >
                 ปิด
               </button>

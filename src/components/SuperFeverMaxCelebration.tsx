@@ -9,7 +9,6 @@ interface SuperFeverMaxCelebrationProps {
   achievedScore: number;
   targetScore: number;
   bonusAwarded?: number;
-  lowLightMode: boolean;
   reducedMotion: boolean;
   onClose: () => void;
 }
@@ -75,7 +74,6 @@ export function SuperFeverMaxCelebration({
   achievedScore,
   targetScore,
   bonusAwarded = 0,
-  lowLightMode,
   reducedMotion,
   onClose,
 }: SuperFeverMaxCelebrationProps) {
@@ -164,7 +162,7 @@ export function SuperFeverMaxCelebration({
     const coins: GoldCoin[] = [];
     const petals: SakuraPetal[] = [];
     const rings: ShockwaveRing[] = [];
-    const alphaScale = lowLightMode ? 0.62 : 1;
+    const alphaScale = 1;
 
     const spawnFirework = (cx: number, cy: number, count: number, paletteIdx: number) => {
       const palette = FIREWORK_PALETTES[paletteIdx % FIREWORK_PALETTES.length];
@@ -408,7 +406,7 @@ export function SuperFeverMaxCelebration({
       waveTimers.forEach((id) => window.clearTimeout(id));
       window.removeEventListener('resize', resize);
     };
-  }, [open, lowLightMode, reducedMotion]);
+  }, [open, reducedMotion]);
 
   if (!open) return null;
 
@@ -427,14 +425,14 @@ export function SuperFeverMaxCelebration({
       aria-labelledby="sf-max-celebration-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
       style={{
-        backgroundColor: lowLightMode ? 'rgba(6, 4, 14, 0.84)' : 'rgba(7, 3, 18, 0.78)',
+        backgroundColor: 'rgba(7, 3, 18, 0.78)',
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       {/* Initial Golden Impact Flash Wave (non-glaring, smooth fade) */}
-      {!lowLightMode && !reducedMotion && (
+      {!reducedMotion && (
         <div
           aria-hidden="true"
           className="animate-sf-flash pointer-events-none fixed inset-0"
@@ -459,7 +457,7 @@ export function SuperFeverMaxCelebration({
         aria-hidden="true"
         className="animate-sf-beam-spin pointer-events-none fixed left-1/2 top-1/2 z-0 h-[780px] w-[780px] -translate-x-1/2 -translate-y-1/2 rounded-full"
         style={{
-          opacity: lowLightMode ? 0.16 : 0.32,
+          opacity: 0.32,
           background:
             'repeating-conic-gradient(from 0deg, rgba(251,191,36,0.45) 0deg 8deg, transparent 8deg 20deg, rgba(34,211,238,0.28) 20deg 26deg, transparent 26deg 40deg)',
           maskImage: 'radial-gradient(circle, black 18%, transparent 70%)',
@@ -473,9 +471,8 @@ export function SuperFeverMaxCelebration({
         style={{
           backgroundColor: '#120826',
           borderColor: '#fbbf24',
-          boxShadow: lowLightMode
-            ? '0 14px 40px rgba(0, 0, 0, 0.92)'
-            : '0 10px 0 #070312, 0 24px 68px rgba(0, 0, 0, 0.9), 0 0 42px rgba(251, 191, 36, 0.36), 0 0 80px rgba(217, 70, 239, 0.25)',
+          boxShadow:
+            '0 10px 0 #070312, 0 24px 68px rgba(0, 0, 0, 0.9), 0 0 42px rgba(251, 191, 36, 0.36), 0 0 80px rgba(217, 70, 239, 0.25)',
         }}
       >
         {/* Top Close Action */}
@@ -500,9 +497,7 @@ export function SuperFeverMaxCelebration({
             id="sf-max-celebration-title"
             className="font-plaque mt-2 text-balance text-2xl font-normal tracking-wide text-white sm:text-4xl"
             style={{
-              textShadow: lowLightMode
-                ? '0 2px 4px #000'
-                : '0 0 18px rgba(251, 191, 36, 0.65), 0 2px 4px #000',
+              textShadow: '0 0 18px rgba(251, 191, 36, 0.65), 0 2px 4px #000',
             }}
           >
             ทะลุเป้าหมายสูงสุด ซูเปอร์ฟีเวอร์!
@@ -544,9 +539,7 @@ export function SuperFeverMaxCelebration({
             style={{
               backgroundColor: '#090d22',
               borderColor: '#fde047',
-              boxShadow: lowLightMode
-                ? '0 8px 20px rgba(0,0,0,0.85)'
-                : '0 8px 0 #070312, 0 0 28px rgba(251, 191, 36, 0.55)',
+              boxShadow: '0 8px 0 #070312, 0 0 28px rgba(251, 191, 36, 0.55)',
             }}
           >
             <img
@@ -602,9 +595,7 @@ export function SuperFeverMaxCelebration({
           <div
             className="font-mono-num mt-1 text-4xl font-black tracking-tight text-amber-300 sm:text-5xl"
             style={{
-              textShadow: lowLightMode
-                ? '0 2px 3px #000'
-                : '0 0 20px rgba(251, 191, 36, 0.72)',
+              textShadow: '0 0 20px rgba(251, 191, 36, 0.72)',
             }}
           >
             {displayedScore.toLocaleString()}

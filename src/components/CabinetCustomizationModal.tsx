@@ -47,12 +47,16 @@ export function CabinetCustomizationModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="ปรับแต่งป้ายไฟนีออนฉายาและสกิลตู้ปาจิงโกะ"
+      onClick={onClose}
     >
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#090912] shadow-2xl">
+      <div
+        className="animate-modal-enter flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#090912] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
           <div>
@@ -67,9 +71,9 @@ export function CabinetCustomizationModal({
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-300 hover:bg-white/15 hover:text-white"
+            className="flex h-11 w-11 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-white/5 text-zinc-200 transition-all hover:bg-white/15 hover:text-white active:scale-95"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -78,7 +82,7 @@ export function CabinetCustomizationModal({
           <button
             type="button"
             onClick={() => setTab('titles')}
-            className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
               tab === 'titles'
                 ? 'bg-pink-500 text-white'
                 : 'border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
@@ -90,7 +94,7 @@ export function CabinetCustomizationModal({
           <button
             type="button"
             onClick={() => setTab('skills')}
-            className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
               tab === 'skills'
                 ? 'bg-cyan-400 text-zinc-950'
                 : 'border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
@@ -138,7 +142,7 @@ export function CabinetCustomizationModal({
                       key={cat}
                       type="button"
                       onClick={() => setCategory(cat)}
-                      className={`min-h-[32px] cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`min-h-[40px] cursor-pointer touch-manipulation rounded-lg px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
                         category === cat
                           ? 'bg-white text-zinc-950'
                           : 'border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
@@ -156,7 +160,7 @@ export function CabinetCustomizationModal({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="ค้นหาฉายาหรือเลข 1-30..."
-                    className="h-9 w-full rounded-lg border border-white/15 bg-zinc-900 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-pink-400 focus:outline-none"
+                    className="h-11 w-full rounded-lg border border-white/15 bg-zinc-900 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-pink-400 focus:outline-none"
                   />
                 </div>
               </div>
@@ -300,7 +304,7 @@ export function CabinetCustomizationModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[38px] cursor-pointer rounded-xl bg-white px-5 py-2 text-xs font-bold text-zinc-950 hover:bg-zinc-200 whitespace-nowrap shrink-0"
+            className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl bg-white px-5 py-2 text-xs font-bold text-zinc-950 transition-transform hover:bg-zinc-200 active:scale-95 whitespace-nowrap shrink-0"
           >
             เสร็จสิ้น
           </button>

@@ -2,58 +2,76 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Heart,
-  MapPin,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
+  Image as ImageIcon,
+  Lock,
+  X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NovelReaderView } from '../components/novel/NovelReaderView';
-import { NovelStudioView } from '../components/novel/NovelStudioView';
 import { INITIAL_NOVEL_CHARACTERS } from '../novel/characterProfiles';
 import {
-  generateNovelChapterWithAI,
+  countUnlockedNovelChapters,
+  countUnlockedNovelImages,
+  evaluateNovelChapterUnlock,
+  evaluateNovelImageUnlock,
+  getCharacterUnlockRequirement,
   giveCharacterHeart,
+  isNovelCharacterUnlocked,
   loadNovelDatabase,
   markArticleAsRead,
-  resetNovelDatabaseToDefault,
   saveReadingScrollPosition,
-  updateNovelArticle,
-  updateNovelCharacterProfile,
 } from '../novel/novelStore';
-import type {
-  NovelArticleRecord,
-  NovelCharacterProfile,
-  NovelDatabaseState,
-} from '../novel/types';
-import { runStoryUniquenessAudit } from '../novel/uniquenessEngine';
-import type { CharacterId } from '../types/game';
+import type { NovelDatabaseState } from '../novel/types';
+import type { CharacterId, GameConfig, PlayerProfile } from '../types/game';
 
-type NovelViewMode = 'hub' | 'character' | 'reader' | 'studio';
+type NovelViewMode = 'hub' | 'character' | 'reader';
 
 interface NovelSystemScreenProps {
   initialCharacterId?: CharacterId;
+  profile: PlayerProfile;
+  config: GameConfig;
+  onRegisterBackInterceptor?: (fn: (() => boolean) | null) => void;
 }
 
-export function NovelSystemScreen({ initialCharacterId = 'sakura' }: NovelSystemScreenProps) {
+export function NovelSystemScreen({
+  initialCharacterId = 'sakura',
+  profile,
+  config,
+  onRegisterBackInterceptor,
+}: NovelSystemScreenProps) {
   const [db, setDb] = useState<NovelDatabaseState>(() => loadNovelDatabase());
   const [viewMode, setViewMode] = useState<NovelViewMode>('hub');
   const [selectedCharId, setSelectedCharId] = useState<CharacterId>(initialCharacterId);
   const [activeArticleId, setActiveArticleId] = useState<string>(`${initialCharacterId}_ch1`);
-  const [studioTargetArticleId, setStudioTargetArticleId] = useState<string | null>(null);
-  const [profileExpanded, setProfileExpanded] = useState(false);
+  const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
 
-  const auditSummary = useMemo(() => runStoryUniquenessAudit(db.articles), [db.articles]);
-
-  const totalReadChapters = useMemo(() => {
-    return Object.values(db.relationships).reduce(
-      (sum, rel) => sum + rel.read_article_ids.length,
-      0
-    );
-  }, [db.relationships]);
+  useEffect(() => {
+    if (!onRegisterBackInterceptor) return;
+    if (lightboxImage !== null || viewMode !== 'hub') {
+      onRegisterBackInterceptor(() => {
+        if (lightboxImage !== null) {
+          setLightboxImage(null);
+          return true;
+        }
+        if (viewMode === 'reader') {
+          setViewMode('character');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return true;
+        }
+        if (viewMode === 'character') {
+          setViewMode('hub');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return true;
+        }
+        return false;
+      });
+    } else {
+      onRegisterBackInterceptor(null);
+    }
+    return () => onRegisterBackInterceptor(null);
+  }, [lightboxImage, viewMode, onRegisterBackInterceptor]);
 
   const selectedCharacter = db.characters[selectedCharId];
   const selectedRelationship = db.relationships[selectedCharId];
@@ -65,13 +83,24 @@ export function NovelSystemScreen({ initialCharacterId = 'sakura' }: NovelSystem
   }, [db.articles, selectedCharId]);
 
   const handleOpenCharacter = (charId: CharacterId) => {
+    const unlocked = isNovelCharacterUnlocked(charId, profile, config);
+    if (!unlocked) {
+      const reqPts = getCharacterUnlockRequirement(charId, config);
+      const targetName = db.characters[charId]?.name ?? 'ตัวละครนี้';
+      setLockedNotice(
+        `${targetName} ยังล็อกอยู่ · สะสมคะแนนครบ ${reqPts.toLocaleString()} แต้มเพื่อปลดล็อกภาพและบทความ`
+      );
+      return;
+    }
+    setLockedNotice(null);
     setSelectedCharId(charId);
-    setProfileExpanded(false);
     setViewMode('character');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleOpenReader = (charId: CharacterId, articleId: string) => {
+  const handleOpenReader = (charId: CharacterId, articleId: string, articleNumber: number) => {
+    const status = evaluateNovelChapterUnlock(charId, articleNumber, profile, config);
+    if (!status.unlocked) return;
     setSelectedCharId(charId);
     setActiveArticleId(articleId);
     setViewMode('reader');
@@ -89,105 +118,73 @@ export function NovelSystemScreen({ initialCharacterId = 'sakura' }: NovelSystem
     setDb((prev) => giveCharacterHeart(prev, charId));
   };
 
-  const handleGenerateAIForArticle = async (
-    article: NovelArticleRecord
-  ): Promise<string | null> => {
-    const res = await generateNovelChapterWithAI({
-      db,
-      characterId: article.character_id,
-      articleNumber: article.article_number,
-    });
-    if (!res.ok) {
-      return res.error;
-    }
-    setDb((prev) =>
-      updateNovelArticle(prev, article.article_id, {
-        title: res.title,
-        location: res.location,
-        summary: res.summary,
-        content: res.content,
-        ai_generated: true,
-      })
-    );
-    return null;
-  };
-
-  const handleUpdateCharacter = (
-    characterId: CharacterId,
-    patch: Partial<Omit<NovelCharacterProfile, 'character_id' | 'images'>>
-  ) => {
-    setDb((prev) => updateNovelCharacterProfile(prev, characterId, patch));
-  };
-
-  const handleUpdateArticle = (
-    articleId: string,
-    patch: Partial<
-      Pick<
-        NovelArticleRecord,
-        'title' | 'location' | 'summary' | 'content' | 'published' | 'image_slot_index' | 'ai_generated'
-      >
-    >
-  ) => {
-    setDb((prev) => updateNovelArticle(prev, articleId, patch));
-  };
-
   // VIEW 1: READER
   if (viewMode === 'reader') {
     const article =
-      db.articles[activeArticleId] ?? selectedCharacterChapters[0] ?? db.articles[`${selectedCharId}_ch1`];
+      db.articles[activeArticleId] ??
+      selectedCharacterChapters[0] ??
+      db.articles[`${selectedCharId}_ch1`];
+    const chapterStatus = evaluateNovelChapterUnlock(
+      selectedCharId,
+      article.article_number,
+      profile,
+      config
+    );
+    if (!chapterStatus.unlocked) {
+      setViewMode('character');
+      return null;
+    }
+
     return (
       <NovelReaderView
         character={selectedCharacter}
         article={article}
         relationship={selectedRelationship}
         chapters={selectedCharacterChapters}
+        getChapterUnlockStatus={(num) =>
+          evaluateNovelChapterUnlock(selectedCharId, num, profile, config)
+        }
         onBackToCharacter={() => {
           setViewMode('character');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onSelectChapter={(nextId) => setActiveArticleId(nextId)}
+        onSelectChapter={(nextId) => {
+          const nextArt = db.articles[nextId];
+          if (!nextArt) return;
+          const nextStatus = evaluateNovelChapterUnlock(
+            selectedCharId,
+            nextArt.article_number,
+            profile,
+            config
+          );
+          if (!nextStatus.unlocked) return;
+          setActiveArticleId(nextId);
+        }}
         onMarkRead={handleMarkRead}
         onSaveScrollPosition={handleSaveScroll}
         onGiveHeart={() => handleGiveHeart(selectedCharId)}
-        onGenerateAI={handleGenerateAIForArticle}
-        onOpenStudioForArticle={(art) => {
-          setSelectedCharId(art.character_id);
-          setStudioTargetArticleId(art.article_id);
-          setViewMode('studio');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
       />
     );
   }
 
-  // VIEW 2: STUDIO (CHARACTERS / 70 ARTICLES / UNIQUENESS AUDIT)
-  if (viewMode === 'studio') {
-    return (
-      <NovelStudioView
-        db={db}
-        initialCharacterId={selectedCharId}
-        initialArticleId={studioTargetArticleId}
-        onBack={() => {
-          setViewMode('hub');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onUpdateCharacter={handleUpdateCharacter}
-        onUpdateArticle={handleUpdateArticle}
-        onGenerateAI={handleGenerateAIForArticle}
-        onResetDefaults={() => setDb(resetNovelDatabaseToDefault())}
-        onOpenReader={handleOpenReader}
-      />
-    );
-  }
-
-  // VIEW 3: CHARACTER DETAIL & 7 CHAPTERS
+  // VIEW 2: CHARACTER DETAIL (CONDITIONAL 7 IMAGES + 7 CHAPTERS)
   if (viewMode === 'character') {
+    const unlockedImgCount = countUnlockedNovelImages(selectedCharId, profile, config);
+    const unlockedChCount = countUnlockedNovelChapters(selectedCharId, profile, config);
+    const firstUnlockedChapter = selectedCharacterChapters.find(
+      (ch) => evaluateNovelChapterUnlock(selectedCharId, ch.article_number, profile, config).unlocked
+    );
     const lastArticleId = selectedRelationship.last_read_article_id;
+    const lastReadArticle = lastArticleId ? db.articles[lastArticleId] : null;
     const resumeArticle =
-      (lastArticleId && db.articles[lastArticleId]) || selectedCharacterChapters[0];
+      lastReadArticle &&
+      evaluateNovelChapterUnlock(selectedCharId, lastReadArticle.article_number, profile, config)
+        .unlocked
+        ? lastReadArticle
+        : firstUnlockedChapter;
 
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6">
+      <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -195,74 +192,50 @@ export function NovelSystemScreen({ initialCharacterId = 'sakura' }: NovelSystem
               setViewMode('hub');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/12"
+            className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3.5 py-2 text-xs font-semibold text-zinc-100 transition-all hover:bg-white/12 active:scale-95"
           >
-            <ArrowLeft className="h-4 w-4" />
-            <span>กลับหน้ารวมตัวละครทั้ง 10 คน</span>
+            <ArrowLeft className="h-4 w-4 text-cyan-300" />
+            <span>กลับหน้ารวมตัวละคร</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setStudioTargetArticleId(`${selectedCharId}_ch1`);
-              setViewMode('studio');
-            }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/25"
-          >
-            <Settings2 className="h-4 w-4" />
-            <span>แก้ไขเรื่องราวของ {selectedCharacter.name}</span>
-          </button>
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
+            <span className="rounded-lg border border-white/12 bg-white/6 px-3 py-1.5">
+              ภาพปลดล็อก {unlockedImgCount}/7
+            </span>
+            <span className="rounded-lg border border-white/12 bg-white/6 px-3 py-1.5">
+              บทความปลดล็อก {unlockedChCount}/7
+            </span>
+          </div>
         </div>
 
-        {/* Hero Character Profile Banner */}
-        <section className="mb-8 overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-[#160b28] via-[#120820] to-[#1e0d2a] shadow-2xl">
-          <div className="grid grid-cols-1 gap-6 p-5 md:grid-cols-12 md:p-7">
-            <div className="md:col-span-4">
-              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-white/15 shadow-xl">
-                <img
-                  src={selectedCharacter.images[0].imageUrl}
-                  alt={selectedCharacter.name}
-                  className="h-full w-full object-cover object-top"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4">
-                  <span
-                    className="inline-block rounded-md px-2.5 py-1 text-[11px] font-bold text-white"
-                    style={{ backgroundColor: selectedCharacter.accent_color }}
-                  >
-                    อายุ {selectedCharacter.age} ปี · {selectedCharacter.occupation}
-                  </span>
-                </div>
-              </div>
+        {/* Clean Compact Character Header */}
+        <section className="mb-8 overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-[#160b28] via-[#120820] to-[#1e0d2a] p-5 shadow-2xl sm:p-6">
+          <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+            <div className="h-36 w-28 shrink-0 overflow-hidden rounded-2xl border border-white/15 shadow-xl sm:h-40 sm:w-32">
+              <img
+                src={selectedCharacter.images[0].imageUrl}
+                alt={selectedCharacter.name}
+                className="h-full w-full object-cover object-top"
+              />
             </div>
 
-            <div className="flex flex-col justify-between space-y-5 md:col-span-8">
-              <div>
-                <p className="text-xs font-bold tracking-wide text-pink-300">
-                  {selectedCharacter.tagline}
-                </p>
-                <h1 className="font-plaque mt-1 text-3xl text-white sm:text-4xl">
-                  {selectedCharacter.name}
-                </h1>
-                <p className="font-novel mt-3 text-sm leading-relaxed text-zinc-200 sm:text-base">
-                  {selectedCharacter.short_intro}
-                </p>
-                <p className="mt-3 rounded-xl border border-white/10 bg-black/35 px-4 py-2.5 text-xs italic text-amber-200">
-                  “{selectedCharacter.catchphrase}”
-                </p>
-              </div>
+            <div className="flex-1 text-center sm:text-left">
+              <h1 className="font-plaque text-3xl text-white sm:text-4xl">
+                {selectedCharacter.name}
+              </h1>
 
-              {/* Relationship Meter & Actions */}
-              <div className="rounded-2xl border border-pink-400/20 bg-black/35 p-4">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {/* Relationship Meter */}
+              <div className="mt-3 max-w-md">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
                   <span className="font-bold text-pink-200">
-                    สถานะความสัมพันธ์: {selectedRelationship.relationship_stage}
+                    {selectedRelationship.relationship_stage}
                   </span>
                   <span className="font-bold text-amber-300">
-                    ระดับความใกล้ชิด {selectedRelationship.affection_level}% · อ่านแล้ว{' '}
-                    {selectedRelationship.story_progress}/7 บท
+                    {selectedRelationship.affection_level}% · อ่านแล้ว{' '}
+                    {selectedRelationship.story_progress}/7
                   </span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
+                <div className="h-2 overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -271,121 +244,184 @@ export function NovelSystemScreen({ initialCharacterId = 'sakura' }: NovelSystem
                     }}
                   />
                 </div>
+              </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  {resumeArticle && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenReader(selectedCharId, resumeArticle.article_id)}
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold text-zinc-950 shadow-lg transition-transform active:scale-95"
-                      style={{
-                        background: `linear-gradient(135deg, ${selectedCharacter.accent_color}, ${selectedCharacter.secondary_color})`,
-                      }}
-                    >
-                      <BookOpen className="h-4 w-4" />
-                      <span>
-                        {lastArticleId ? `อ่านต่อบทที่ ${resumeArticle.article_number}` : 'เริ่มอ่านบทที่ 1'}
-                      </span>
-                    </button>
-                  )}
-
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+                {resumeArticle && (
                   <button
                     type="button"
-                    onClick={() => handleGiveHeart(selectedCharId)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-pink-400/40 bg-pink-500/18 px-4 py-2.5 text-xs font-bold text-pink-200 transition-colors hover:bg-pink-500/28"
+                    onClick={() =>
+                      handleOpenReader(
+                        selectedCharId,
+                        resumeArticle.article_id,
+                        resumeArticle.article_number
+                      )
+                    }
+                    className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold text-zinc-950 shadow-lg transition-transform active:scale-95"
+                    style={{
+                      background: `linear-gradient(135deg, ${selectedCharacter.accent_color}, ${selectedCharacter.secondary_color})`,
+                    }}
                   >
-                    <Heart className="h-4 w-4 fill-current" />
-                    <span>ส่งหัวใจ (+5% · รวม {selectedRelationship.hearts_given})</span>
+                    <BookOpen className="h-4 w-4" />
+                    <span>
+                      {lastArticleId ? `อ่านต่อบทที่ ${resumeArticle.article_number}` : 'เริ่มอ่านบทที่ 1'}
+                    </span>
                   </button>
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => setProfileExpanded((v) => !v)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/6 px-3.5 py-2.5 text-xs font-semibold text-zinc-200 hover:bg-white/12"
-                  >
-                    <span>โปรไฟล์ลึกทั้ง 12 มิติ</span>
-                    {profileExpanded ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleGiveHeart(selectedCharId)}
+                  className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-pink-400/40 bg-pink-500/18 px-4 py-2.5 text-xs font-bold text-pink-200 transition-all hover:bg-pink-500/28 active:scale-95"
+                >
+                  <Heart className="h-4 w-4 fill-current" />
+                  <span>ส่งหัวใจ ({selectedRelationship.hearts_given})</span>
+                </button>
               </div>
             </div>
           </div>
-
-          {/* Expandable 12-Dimension Character Architecture */}
-          {profileExpanded && (
-            <div className="grid grid-cols-1 gap-3 border-t border-white/10 bg-black/30 p-5 sm:grid-cols-2 lg:grid-cols-3 md:p-7">
-              {(
-                [
-                  ['1. ประวัติและพื้นหลัง', selectedCharacter.background],
-                  ['2. รูปลักษณ์และการแต่งกาย', selectedCharacter.appearance],
-                  ['3. บุคลิกภายนอก', selectedCharacter.outer_personality],
-                  ['4. บุคลิกภายใน', selectedCharacter.inner_personality],
-                  ['5. นิสัยเฉพาะตัว', selectedCharacter.unique_habits],
-                  ['6. สิ่งที่ชอบและไม่ชอบ', selectedCharacter.likes_dislikes],
-                  ['7. วิธีพูดและน้ำเสียง', selectedCharacter.speech_style],
-                  ['8. ความสนใจพิเศษ', selectedCharacter.interests],
-                  ['9. จุดอ่อนทางอารมณ์', selectedCharacter.emotional_vulnerability],
-                  ['10. วิธีแสดงความรัก', selectedCharacter.love_expression],
-                  ['11. การตอบสนองเมื่อถูกจีบ', selectedCharacter.flirt_response],
-                  ['12. พัฒนาการความสัมพันธ์', selectedCharacter.relationship_arc],
-                ] as const
-              ).map(([title, value]) => (
-                <div
-                  key={title}
-                  className="rounded-xl border border-white/8 bg-[#160b28]/90 p-3.5"
-                >
-                  <p className="text-[11px] font-bold text-pink-300">{title}</p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">{value}</p>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
-        {/* 7 Chapters List with Mapped Character Illustrations */}
-        <section>
+        {/* 7 Character Images (Conditional Unlock Grid) */}
+        <section className="mb-9">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-plaque text-2xl text-white">
-              เรื่องราวทั้ง 7 บทของ {selectedCharacter.name}
+            <h2 className="font-plaque flex items-center gap-2 text-2xl text-white">
+              <ImageIcon className="h-5 w-5 text-pink-300" />
+              <span>ภาพสะสมของ {selectedCharacter.name}</span>
             </h2>
             <span className="text-xs font-semibold text-zinc-400">
-              บันทึกตำแหน่งการอ่านอัตโนมัติทุกบท
+              ปลดล็อกแล้ว {unlockedImgCount}/7 ภาพ
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            {selectedCharacter.images.map((img, idx) => {
+              const slotNum = idx + 1;
+              const unlock = evaluateNovelImageUnlock(selectedCharId, slotNum, profile, config);
+
+              return (
+                <button
+                  key={`${selectedCharId}-${img.poseKey}`}
+                  type="button"
+                  disabled={!unlock.unlocked}
+                  onClick={() =>
+                    unlock.unlocked &&
+                    setLightboxImage({
+                      url: img.imageUrl,
+                      title: `${selectedCharacter.name} · ภาพที่ ${slotNum}`,
+                    })
+                  }
+                  className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all ${
+                    unlock.unlocked
+                      ? 'cursor-pointer border-white/15 bg-[#140a24] hover:-translate-y-0.5 hover:border-pink-400/60'
+                      : 'cursor-not-allowed border-white/8 bg-[#10081c] opacity-85'
+                  }`}
+                >
+                  <div className="relative aspect-[3/4] w-full overflow-hidden">
+                    <img
+                      src={img.imageUrl}
+                      alt={`${selectedCharacter.name} ภาพที่ ${slotNum}`}
+                      className={`h-full w-full object-cover object-top transition-transform duration-500 ${
+                        unlock.unlocked
+                          ? 'group-hover:scale-105'
+                          : 'scale-105 blur-[7px] brightness-40 grayscale'
+                      }`}
+                    />
+                    <span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white">
+                      ภาพ {slotNum}
+                    </span>
+
+                    {!unlock.unlocked && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/55 p-2.5 text-center">
+                        <Lock className="mb-1.5 h-5 w-5 text-amber-300" />
+                        <p className="text-[10px] font-bold leading-snug text-amber-200">
+                          {unlock.requirementText}
+                        </p>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className="h-full rounded-full bg-amber-400"
+                            style={{ width: `${unlock.progressPct}%` }}
+                          />
+                        </div>
+                        <span className="mt-1 text-[9px] text-zinc-300">{unlock.statusText}</span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 7 Chapters List (Conditional Unlock Grid) */}
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-plaque flex items-center gap-2 text-2xl text-white">
+              <BookOpen className="h-5 w-5 text-amber-300" />
+              <span>บทความของ {selectedCharacter.name}</span>
+            </h2>
+            <span className="text-xs font-semibold text-zinc-400">
+              ปลดล็อกแล้ว {unlockedChCount}/7 บท
             </span>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {selectedCharacterChapters.map((art) => {
+              const unlock = evaluateNovelChapterUnlock(
+                selectedCharId,
+                art.article_number,
+                profile,
+                config
+              );
               const isRead = selectedRelationship.read_article_ids.includes(art.article_id);
               const savedPct = selectedRelationship.reading_positions[art.article_id] ?? 0;
 
               return (
                 <article
                   key={art.article_id}
-                  onClick={() => handleOpenReader(selectedCharId, art.article_id)}
-                  className="group flex cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#140a24] transition-all hover:border-pink-400/50 hover:bg-[#1a0d2e]"
+                  onClick={() => {
+                    if (unlock.unlocked) {
+                      handleOpenReader(selectedCharId, art.article_id, art.article_number);
+                    }
+                  }}
+                  className={`group flex overflow-hidden rounded-2xl border transition-all ${
+                    unlock.unlocked
+                      ? 'cursor-pointer border-white/10 bg-[#140a24] hover:border-pink-400/50 hover:bg-[#1a0d2e]'
+                      : 'cursor-not-allowed border-white/8 bg-[#10081c] opacity-80'
+                  }`}
                 >
-                  <div className="relative w-28 shrink-0 overflow-hidden sm:w-36">
+                  <div className="relative w-24 shrink-0 overflow-hidden sm:w-32">
                     <img
                       src={art.cover_image}
                       alt={`${selectedCharacter.name} บทที่ ${art.article_number}`}
-                      className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                      className={`h-full w-full object-cover object-top transition-transform duration-500 ${
+                        unlock.unlocked
+                          ? 'group-hover:scale-105'
+                          : 'blur-[6px] brightness-40 grayscale'
+                      }`}
                     />
                     <span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-0.5 text-[11px] font-bold text-white">
                       บทที่ {art.article_number}
                     </span>
+                    {!unlock.unlocked && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/45">
+                        <Lock className="h-5 w-5 text-amber-300" />
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
                     <div>
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="mb-1 flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-pink-300">
-                          {art.category}
+                          บทที่ {art.article_number}
                         </span>
-                        {isRead ? (
+                        {!unlock.unlocked ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
+                            <Lock className="h-3 w-3" />
+                            <span>ล็อก</span>
+                          </span>
+                        ) : isRead ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             <span>อ่านแล้ว</span>
@@ -395,162 +431,188 @@ export function NovelSystemScreen({ initialCharacterId = 'sakura' }: NovelSystem
                             ค้างไว้ {savedPct}%
                           </span>
                         ) : (
-                          <span className="text-[11px] text-zinc-400">ยังไม่อ่าน</span>
+                          <span className="text-[11px] text-zinc-400">พร้อมอ่าน</span>
                         )}
                       </div>
 
-                      <h3 className="font-plaque text-base leading-snug text-white group-hover:text-pink-200 sm:text-lg">
+                      <h3
+                        className={`font-plaque text-base leading-snug sm:text-lg ${
+                          unlock.unlocked ? 'text-white group-hover:text-pink-200' : 'text-zinc-400'
+                        }`}
+                      >
                         {art.title}
                       </h3>
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-300">
-                        {art.summary}
-                      </p>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-[11px] text-zinc-400">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <MapPin className="h-3 w-3 shrink-0 text-pink-400" />
-                        <span className="truncate">{art.location}</span>
-                      </span>
-                      <span className="shrink-0 font-bold text-pink-300">
-                        {savedPct > 5 && !isRead ? 'อ่านต่อ →' : 'เริ่มอ่าน →'}
-                      </span>
-                    </div>
+                    {unlock.unlocked ? (
+                      <div className="mt-3 flex items-center justify-end border-t border-white/8 pt-2.5 text-[11px]">
+                        <span className="font-bold text-pink-300">
+                          {savedPct > 5 && !isRead ? 'อ่านต่อ →' : 'เปิดอ่าน →'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="mt-3 border-t border-white/8 pt-2.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate font-semibold text-amber-200">
+                            {unlock.requirementText}
+                          </span>
+                          <span className="shrink-0 text-zinc-400">{unlock.statusText}</span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className="h-full rounded-full bg-amber-400"
+                            style={{ width: `${unlock.progressPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </article>
               );
             })}
           </div>
         </section>
+
+        {/* Unlocked Full Image Lightbox */}
+        {lightboxImage && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setLightboxImage(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-modal-enter relative max-h-[90vh] max-w-lg overflow-hidden rounded-2xl border border-white/20 bg-[#120824] shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                aria-label="ปิดภาพ"
+                className="absolute right-3 top-3 z-10 flex h-11 w-11 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-black/75 text-white transition-transform hover:bg-black active:scale-95"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.title}
+                className="max-h-[80vh] w-full object-contain"
+              />
+              <div className="border-t border-white/10 px-4 py-2.5 text-center text-xs font-bold text-pink-200">
+                {lightboxImage.title}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
 
-  // VIEW 4: MAIN NOVEL HUB (10 ADULT CHARACTERS)
+  // VIEW 3: MAIN NOVEL HUB (CLEAN CHARACTER GRID WITH CONDITIONAL UNLOCKS)
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6">
-      {/* Header Banner */}
-      <section className="mb-8 rounded-3xl border border-pink-400/25 bg-gradient-to-br from-[#190a2b] via-[#12071f] to-[#230b27] p-6 shadow-2xl sm:p-8">
-        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold tracking-wider text-amber-300">
-              ห้องสมุดโรแมนติกผู้ใหญ่ 20+ · ภาษาไทยล้วน
-            </p>
-            <h1 className="font-plaque mt-1.5 bg-gradient-to-r from-pink-200 via-amber-200 to-fuchsia-200 bg-clip-text text-3xl text-transparent sm:text-4xl">
-              คลังนิยายอนิเมะโรแมนติก 10 เทพธิดา
-            </h1>
-            <p className="font-novel mt-2.5 text-sm leading-relaxed text-zinc-300">
-              ดื่มด่ำกับเรื่องราวความรักอันละเมียดละไมและชวนหวั่นไหวของหญิงสาววัยผู้ใหญ่ทั้ง 10 คน
-              ครบ 70 บทที่เขียนโครงเรื่อง สถานที่ และบทสนทนาแยกขาดจากกันอย่างสิ้นเชิง พร้อมระบบขยายบทด้วยปัญญาประดิษฐ์
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setStudioTargetArticleId(null);
-                setViewMode('studio');
-              }}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-400/45 bg-amber-500/18 px-4 py-3 text-xs font-extrabold text-amber-200 transition-colors hover:bg-amber-500/28"
-            >
-              <Settings2 className="h-4 w-4" />
-              <span>สตูดิโอจัดการและตรวจความซ้ำ</span>
-            </button>
-          </div>
+    <div className="mx-auto w-full max-w-7xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-plaque bg-gradient-to-r from-pink-200 via-amber-200 to-fuchsia-200 bg-clip-text text-3xl text-transparent sm:text-4xl">
+          คลังนิยาย
+        </h1>
+        <div className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200">
+          คะแนนสะสมของคุณ:{' '}
+          <span className="font-mono-num font-bold text-amber-300">
+            {profile.totalPoints.toLocaleString()}
+          </span>{' '}
+          แต้ม
         </div>
+      </div>
 
-        {/* Summary Stats */}
-        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-4">
-          <div className="rounded-xl bg-black/35 px-4 py-3">
-            <p className="text-[11px] text-zinc-400">ตัวละครวัย 20+</p>
-            <p className="font-plaque mt-0.5 text-xl text-white">10 ตัวละคร</p>
+      {lockedNotice && (
+        <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/12 px-4 py-3 text-xs font-semibold text-amber-200">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>{lockedNotice}</span>
           </div>
-          <div className="rounded-xl bg-black/35 px-4 py-3">
-            <p className="text-[11px] text-zinc-400">คลังบทนิยายทั้งหมด</p>
-            <p className="font-plaque mt-0.5 text-xl text-pink-300">70 บทสมบูรณ์</p>
-          </div>
-          <div className="rounded-xl bg-black/35 px-4 py-3">
-            <p className="text-[11px] text-zinc-400">ความคืบหน้าของคุณ</p>
-            <p className="font-plaque mt-0.5 text-xl text-amber-300">
-              อ่านแล้ว {totalReadChapters}/70
-            </p>
-          </div>
-          <div className="rounded-xl bg-black/35 px-4 py-3">
-            <p className="text-[11px] text-zinc-400">คะแนนความไม่ซ้ำ</p>
-            <p className="font-plaque mt-0.5 inline-flex items-center gap-1.5 text-xl text-emerald-300">
-              <ShieldCheck className="h-5 w-5" />
-              <span>{auditSummary.overallScore}%</span>
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setLockedNotice(null)}
+            className="cursor-pointer rounded-md p-1 text-amber-200 hover:bg-white/10"
+            aria-label="ปิดข้อความ"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
-      </section>
+      )}
 
-      {/* 10-Character Editorial Grid */}
-      <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
+      {/* 10-Character Conditional Unlock Grid */}
+      <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {INITIAL_NOVEL_CHARACTERS.map((ch) => {
-          const profile = db.characters[ch.character_id];
-          const rel = db.relationships[ch.character_id];
+          const charProfile = db.characters[ch.character_id];
+          const isUnlocked = isNovelCharacterUnlocked(ch.character_id, profile, config);
+          const reqPts = getCharacterUnlockRequirement(ch.character_id, config);
+          const unlockedImgs = countUnlockedNovelImages(ch.character_id, profile, config);
+          const unlockedChs = countUnlockedNovelChapters(ch.character_id, profile, config);
+          const charProgressPct =
+            reqPts > 0 ? Math.min(100, Math.round((profile.totalPoints / reqPts) * 100)) : 100;
+
           return (
             <div
               key={ch.character_id}
               onClick={() => handleOpenCharacter(ch.character_id)}
-              className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#140a24] shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-pink-400/55 hover:shadow-pink-500/15"
+              className={`group flex flex-col overflow-hidden rounded-2xl border shadow-lg transition-all duration-300 ${
+                isUnlocked
+                  ? 'cursor-pointer border-white/12 bg-[#140a24] hover:-translate-y-1 hover:border-pink-400/55 hover:shadow-pink-500/15'
+                  : 'cursor-pointer border-white/8 bg-[#10081c] opacity-85 hover:border-amber-400/40'
+              }`}
             >
               <div className="relative aspect-[3/4] overflow-hidden">
                 <img
-                  src={profile.images[0].imageUrl}
-                  alt={profile.name}
-                  className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                  src={charProfile.images[0].imageUrl}
+                  alt={charProfile.name}
+                  className={`h-full w-full object-cover object-top transition-transform duration-500 ${
+                    isUnlocked ? 'group-hover:scale-105' : 'brightness-45 grayscale'
+                  }`}
                 />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#140a24] via-[#140a24]/50 to-transparent px-3.5 pb-3 pt-12">
-                  <div className="flex items-end justify-between gap-2">
-                    <div>
-                      <p className="font-plaque text-xl text-white">{profile.name}</p>
-                      <p className="text-[11px] text-zinc-300">
-                        อายุ {profile.age} ปี · {profile.occupation}
-                      </p>
+
+                {!isUnlocked && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-3 text-center">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-300/60 bg-black/75 text-amber-300 shadow-lg">
+                      <Lock className="h-5 w-5" />
                     </div>
-                    <span
-                      className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold text-white"
-                      style={{ backgroundColor: profile.accent_color }}
-                    >
-                      {rel.story_progress}/7 บท
+                    <span className="mt-2 rounded-md bg-black/80 px-2.5 py-1 text-[11px] font-bold text-amber-200">
+                      ปลดล็อกที่ {reqPts.toLocaleString()} แต้ม
                     </span>
                   </div>
+                )}
+
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#140a24] via-[#140a24]/60 to-transparent px-3.5 pb-3 pt-12">
+                  <p className="font-plaque text-xl text-white">{charProfile.name}</p>
                 </div>
               </div>
 
-              <div className="flex flex-1 flex-col justify-between p-3.5">
-                <div>
-                  <p className="text-[11px] font-semibold text-pink-300">{profile.tagline}</p>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-300">
-                    {profile.short_intro}
-                  </p>
-                </div>
-
-                <div className="mt-3.5 space-y-2 border-t border-white/8 pt-3">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-zinc-400">{rel.relationship_stage}</span>
-                    <span className="font-bold text-amber-300">{rel.affection_level}%</span>
+              <div className="flex flex-1 flex-col justify-between p-3">
+                {isUnlocked ? (
+                  <>
+                    <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                      <span>ภาพ {unlockedImgs}/7</span>
+                      <span>บทความ {unlockedChs}/7</span>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between border-t border-white/8 pt-2 text-xs font-bold text-pink-200 group-hover:text-white">
+                      <span>เปิดคลังตัวละคร</span>
+                      <span>→</span>
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] text-amber-200">
+                      <span>ความคืบหน้าปลดล็อก</span>
+                      <span>{charProgressPct}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-amber-400"
+                        style={{ width: `${charProgressPct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${rel.affection_level}%`,
-                        background: `linear-gradient(90deg, ${profile.accent_color}, ${profile.secondary_color})`,
-                      }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between pt-1 text-xs font-bold text-pink-200 group-hover:text-white">
-                    <span className="inline-flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                      <span>อ่านเรื่องราว</span>
-                    </span>
-                    <span>→</span>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
           );

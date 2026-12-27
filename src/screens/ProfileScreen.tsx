@@ -43,7 +43,7 @@ export function ProfileScreen({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-medium tracking-widest text-pink-300/80">
@@ -55,7 +55,7 @@ export function ProfileScreen({
           <button
             type="button"
             onClick={() => onNavigate('settings')}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 py-2 text-xs font-semibold text-pink-100 hover:bg-pink-500/20 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 py-2 text-xs font-semibold text-pink-100 transition-transform hover:bg-pink-500/20 active:scale-95 whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             ตั้งค่าตู้เกม
@@ -102,7 +102,7 @@ export function ProfileScreen({
                 type="button"
                 onClick={handleSaveName}
                 disabled={saving}
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 to-purple-500 px-4 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 to-purple-500 px-5 text-xs font-bold text-white transition-transform hover:opacity-95 active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Save className="h-3.5 w-3.5" />
                 {saving ? 'กำลังบันทึก...' : 'บันทึกชื่อ'}

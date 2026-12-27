@@ -102,7 +102,6 @@ interface DigitalLedReadoutProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   minDigits?: number;
   align?: 'left' | 'center' | 'right';
-  lowLightMode?: boolean;
   instant?: boolean;
   className?: string;
 }
@@ -123,7 +122,6 @@ export function DigitalLedReadout({
   size = 'md',
   minDigits = 5,
   align = 'right',
-  lowLightMode = false,
   instant = false,
   className = '',
 }: DigitalLedReadoutProps) {
@@ -142,7 +140,7 @@ export function DigitalLedReadout({
     <div
       className={`digital-led-bezel relative overflow-hidden rounded-xl border px-2.5 py-2 ${className}`}
       style={{
-        borderColor: lowLightMode ? 'rgba(148, 163, 184, 0.25)' : pal.border,
+        borderColor: pal.border,
       }}
     >
       {/* Recessed Digital Glass Scanline Overlay */}
@@ -153,7 +151,7 @@ export function DigitalLedReadout({
           {label && (
             <span
               className="truncate text-[10px] font-bold tracking-wider"
-              style={{ color: lowLightMode ? '#cbd5e1' : pal.label }}
+              style={{ color: pal.label }}
             >
               {label}
             </span>
@@ -180,7 +178,7 @@ export function DigitalLedReadout({
             className={`font-digital col-start-1 row-start-1 font-bold leading-none tracking-[0.06em] ${SIZE_CLASS[size]}`}
             style={{
               color: pal.text,
-              textShadow: lowLightMode ? 'none' : pal.glow,
+              textShadow: pal.glow,
             }}
           >
             {formatted}

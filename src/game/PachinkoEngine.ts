@@ -15,17 +15,11 @@ import type {
 export const BOARD_WIDTH = 520;
 export const BOARD_HEIGHT = 760;
 
-// Enlarged Central LCD Stage cutout coordinates (physical bezel surrounds this box)
-export const LCD_STAGE_RECT = {
-  x: 178,
-  y: 256,
-  width: 164,
-  height: 168,
-};
-
 interface BallMeta {
   ballId: number;
   body: Matter.Body;
+  prevX: number;
+  prevY: number;
   radius: number;
   isGolden: boolean;
   isSplitBonus: boolean;
@@ -153,6 +147,7 @@ interface WindmillDef {
   y: number;
   radius: number;
   angle: number;
+  prevAngle: number;
   speed: number;
   flash: number;
   color: string;
@@ -234,8 +229,11 @@ export class PachinkoEngine {
   private gateBodyMap: Map<number, GateDefinition> = new Map();
   private windmills: WindmillDef[] = [];
   private windmillBodyMap: Map<number, WindmillDef> = new Map();
-  private windmillSpeedMultiplier = 1.5;
+  private windmillSpeedMultiplier = 0;
   private wallsForRender: Array<Array<{ x: number; y: number }>> = [];
+  private qualityTier: 'high' | 'medium' | 'low' = 'high';
+  private qualityEvalTimer = 0;
+  private readonly activeBallBodiesScratch: Matter.Body[] = [];
 
   private particles: Particle[] = [];
   private particleCursor = 0;
@@ -275,11 +273,44 @@ export class PachinkoEngine {
     this.world = this.engine.world;
     this.mechanicalEngine = new MechanicalMovementEngine(this.world);
 
+    this.initAdaptiveQualityTier();
     this.initVfxPools();
     this.buildFixedChassisGeometry();
     this.loadCabinet(initialCabinetId);
     this.attachCollisionHandlers();
     this.resizeCanvas();
+  }
+
+  private initAdaptiveQualityTier(): void {
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 6 : 6;
+    const isNarrowMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    if (cores <= 2) {
+      this.qualityTier = 'low';
+    } else if (cores <= 4 || isNarrowMobile) {
+      this.qualityTier = 'medium';
+    } else {
+      this.qualityTier = 'high';
+    }
+  }
+
+  private evaluateAdaptiveQuality(dtSec: number): void {
+    this.qualityEvalTimer += dtSec;
+    if (this.qualityEvalTimer < 1.5 || this.fpsRingCount < 16) return;
+    this.qualityEvalTimer = 0;
+
+    const prevTier = this.qualityTier;
+    if (this.currentFps < 44) {
+      this.qualityTier = this.qualityTier === 'high' ? 'medium' : 'low';
+    } else if (this.currentFps > 57 && this.balls.size < 32) {
+      if (this.qualityTier === 'low') {
+        this.qualityTier = 'medium';
+      } else if (this.qualityTier === 'medium' && typeof window !== 'undefined' && window.innerWidth >= 640) {
+        this.qualityTier = 'high';
+      }
+    }
+    if (prevTier !== this.qualityTier) {
+      this.resizeCanvas();
+    }
   }
 
   private initVfxPools(): void {
@@ -352,8 +383,10 @@ export class PachinkoEngine {
   }
 
   public setWindmillSpeedMultiplier(mult: number): void {
-    this.windmillSpeedMultiplier = Math.min(2.6, Math.max(0.5, mult));
-    this.mechanicalEngine.setSpeedScale(Math.max(0.75, mult * 0.72));
+    const safeMult = Math.min(2.6, Math.max(0, mult));
+    this.windmillSpeedMultiplier = safeMult;
+    this.mechanicalEngine.setSpeedScale(safeMult <= 0 ? 0.9 : Math.max(0.75, safeMult * 0.72));
+    this.hasRenderedPausedFrame = false;
   }
 
   public setAcceptingLaunches(accepting: boolean): void {
@@ -460,6 +493,7 @@ export class PachinkoEngine {
     this.paused = paused;
     this.hasRenderedPausedFrame = false;
     if (!paused) {
+      this.accumulator = 0;
       this.lastFrameTime = performance.now();
     }
   }
@@ -484,9 +518,12 @@ export class PachinkoEngine {
   }
 
   public resizeCanvas(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = BOARD_WIDTH * dpr;
-    this.canvas.height = BOARD_HEIGHT * dpr;
+    const dpr =
+      this.qualityTier === 'low'
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, this.qualityTier === 'medium' ? 1.5 : 2);
+    this.canvas.width = Math.round(BOARD_WIDTH * dpr);
+    this.canvas.height = Math.round(BOARD_HEIGHT * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.hasRenderedPausedFrame = false;
   }
@@ -540,12 +577,12 @@ export class PachinkoEngine {
 
   /**
    * Automatic spatial clearance guard:
-   * Ensures EVERY gap between pins, walls, LCD bezel, windmills, moving mechanisms,
-   * static cabinet rails, collection channels, and gates is >= 25px clear
+   * Ensures EVERY gap between pins, walls, windmills, moving mechanisms,
+   * static cabinet rails, collection channels, and gates is >= 24px clear
    * so both normal (14.8px) and golden giant (17.2px) steel balls always pass freely!
    */
   private hasGuaranteedBallClearance(x: number, y: number, pinRadius: number): boolean {
-    const minPinCenterDist = 37; // edge-to-edge gap >= 28px!
+    const minPinCenterDist = 33; // edge-to-edge gap >= 24.2px (safe for 17.2px golden giant ball)
     for (const existing of this.pins) {
       if (Math.hypot(x - existing.x, y - existing.y) < minPinCenterDist) {
         return false;
@@ -553,23 +590,12 @@ export class PachinkoEngine {
     }
 
     // Keep clear of left chute divider (inner face ~62), right outer wall (~489), & bottom collection bays
-    if (x < 86 || x > 464 || y > 688) return false;
+    if (x < 84 || x > 466 || y > 690) return false;
 
-    // Keep clear of upper dome inner arc (radius 236 - half wall 9 = 227 -> keep center <= 200)
+    // Keep clear of upper dome inner arc (radius 236 - half wall 9 = 227 -> keep center <= 201)
     if (y < 248) {
       const distFromDomeCenter = Math.hypot(x - 260, y - 248);
       if (distFromDomeCenter > 201) return false;
-    }
-
-    // Keep clear of LCD stage bezel (with peaked roof & underside)
-    const { x: lx, y: ly, width: lw, height: lh } = LCD_STAGE_RECT;
-    if (
-      x > lx - 28 &&
-      x < lx + lw + 28 &&
-      y > ly - 38 &&
-      y < ly + lh + 38
-    ) {
-      return false;
     }
 
     // Keep clear of all 6 windmill sweep circles
@@ -720,17 +746,9 @@ export class PachinkoEngine {
     // Launch plunger base
     this.addWallSegment(22, 724, 58, 724, 12, 0.2, false);
 
-    // 3. Central LCD Stage Canopy & Side Deflectors
-    const { x: lx, y: ly, width: lw, height: lh } = LCD_STAGE_RECT;
-    this.addWallSegment(lx - 4, ly + 10, lx + lw / 2, ly - 16, 10, 0.52);
-    this.addWallSegment(lx + lw / 2, ly - 16, lx + lw + 4, ly + 10, 10, 0.52);
-    this.addWallSegment(lx - 4, ly + 10, lx - 4, ly + lh, 8, 0.45);
-    this.addWallSegment(lx + lw + 4, ly + 10, lx + lw + 4, ly + lh, 8, 0.45);
-    this.addWallSegment(lx - 4, ly + lh, lx + 28, ly + lh + 16, 8, 0.45);
-    this.addWallSegment(lx + lw + 4, ly + lh, lx + lw - 28, ly + lh + 16, 8, 0.45);
-    this.addWallSegment(lx + 28, ly + lh + 16, lx + lw - 28, ly + lh + 16, 8, 0.45);
+    // 3. Open Center Playfield (central box removed for full ball & pin flow)
 
-    // 4. Multiple Fast-Spinning Motorized Ball-Hitting Windmills (6 High-Speed Blades with wide side gaps)
+    // 4. Motorized Ball-Hitting Windmills (6 Blades — start stopped until player turns ON)
     const windmillPositions: Array<{
       x: number;
       y: number;
@@ -763,12 +781,15 @@ export class PachinkoEngine {
         label: 'windmill',
       });
       Matter.Composite.add(this.world, compound);
+      const initialAngle = Math.PI / 4;
+      Matter.Body.setAngle(compound, initialAngle);
       const def: WindmillDef = {
         body: compound,
         x: wm.x,
         y: wm.y,
         radius: wm.radius,
-        angle: Math.random() * Math.PI,
+        angle: initialAngle,
+        prevAngle: initialAngle,
         speed: wm.speed,
         flash: 0,
         color: wm.color,
@@ -920,7 +941,9 @@ export class PachinkoEngine {
 
     // 2. Load Dynamic 120Hz Mechanical Objects & Magnetic Loop Fields
     this.mechanicalEngine.load(cfg.mechanisms, cfg.magneticFields);
-    this.mechanicalEngine.setSpeedScale(Math.max(0.75, this.windmillSpeedMultiplier * 0.72));
+    this.mechanicalEngine.setSpeedScale(
+      this.windmillSpeedMultiplier <= 0 ? 0.9 : Math.max(0.75, this.windmillSpeedMultiplier * 0.72)
+    );
 
     // 3. Build Bottom Final Collection Channels (Closed Multi-Bay Floor spanning x = 64..492)
     this.buildCollectionChannels(cfg.collectionChannels);
@@ -1030,6 +1053,76 @@ export class PachinkoEngine {
     ];
     wingPins.forEach(([x, y]) => this.addPin(x, y));
 
+    // Opened Center Playfield Diamond Pin Forest (replaces former center LCD stage box)
+    const centerDiamondPins: Array<[number, number, boolean]> = [
+      // Row 1 (y = 236)
+      [220, 236, false],
+      [260, 232, true],
+      [300, 236, false],
+      // Row 2 (y = 272)
+      [182, 272, false],
+      [222, 274, false],
+      [260, 272, false],
+      [298, 274, false],
+      [338, 272, false],
+      // Row 3 (y = 310)
+      [198, 310, true],
+      [238, 312, false],
+      [282, 312, false],
+      [322, 310, true],
+      // Row 4 (y = 348)
+      [176, 348, false],
+      [218, 350, false],
+      [260, 348, true],
+      [302, 350, false],
+      [344, 348, false],
+      // Row 5 (y = 386)
+      [196, 386, false],
+      [238, 388, false],
+      [282, 388, false],
+      [324, 386, false],
+      // Row 6 (y = 424)
+      [178, 424, false],
+      [218, 426, true],
+      [260, 424, false],
+      [302, 426, true],
+      [342, 424, false],
+      // Row 7 (y = 460 — funnels toward Fever center & side tulips)
+      [240, 460, false],
+      [280, 460, false],
+    ];
+    centerDiamondPins.forEach(([x, y, isGold]) =>
+      this.addPin(x, y, isGold ? 4.6 : 4.3, isGold)
+    );
+
+    // Extra Protective Guard / Deflector Pins (หมุดกันลูกเหล็ก: side walls, dome shoulders, gate flanks & funnels)
+    const guardPins: Array<[number, number, boolean]> = [
+      // Upper dome shoulders & anti-wall-hug guards
+      [96, 152, false],
+      [424, 152, false],
+      [88, 260, false],
+      [456, 296, false],
+      [456, 340, false],
+      [456, 386, false],
+      [456, 434, false],
+      [456, 488, false],
+      [456, 542, false],
+      [88, 388, false],
+      [88, 566, false],
+      // Gate protective approach deflectors
+      [196, 524, true],
+      [324, 524, true],
+      [184, 566, false],
+      [336, 566, false],
+      // Lower collection bay approach guards
+      [96, 668, false],
+      [446, 666, false],
+      [260, 682, true],
+    ];
+    guardPins.forEach(([x, y, isGold]) =>
+      this.addPin(x, y, isGold ? 4.5 : 4.2, isGold)
+    );
+
     const lowerRows: Array<[number, number]> = [
       [98, 622],
       [144, 624],
@@ -1108,14 +1201,33 @@ export class PachinkoEngine {
           continue;
         }
 
-        // 2. Fast-spinning windmill blade strike! Impart real tangential kinetic whip
+        // 2. Windmill blade strike (passive metallic bounce when stopped, tangential kinetic whip when spinning)
         const wmDef =
           this.windmillBodyMap.get(other.id) ??
           (other.parent ? this.windmillBodyMap.get(other.parent.id) : undefined);
         if (wmDef) {
-          wmDef.flash = 1;
+          wmDef.flash = this.windmillSpeedMultiplier > 0 ? 1 : 0.45;
           meta.journeyState = 'COLLIDING';
           if (ledgerRec && ledgerRec.state !== 'SETTLED') ledgerRec.state = 'COLLIDING';
+
+          if (this.windmillSpeedMultiplier <= 0) {
+            const speed = Math.hypot(meta.body.velocity.x, meta.body.velocity.y);
+            if (speed > 1.2) {
+              this.callbacks.onPinCollision(speed);
+            }
+            if (speed > 4.5) {
+              this.spawnMetalSparks(
+                meta.body.position.x,
+                meta.body.position.y,
+                -meta.body.velocity.x * 0.35,
+                -meta.body.velocity.y * 0.35,
+                3,
+                wmDef.color
+              );
+            }
+            continue;
+          }
+
           const dx = meta.body.position.x - wmDef.x;
           const dy = meta.body.position.y - wmDef.y;
           const dist = Math.max(6, Math.hypot(dx, dy));
@@ -1126,10 +1238,13 @@ export class PachinkoEngine {
           const ty = nx * dir;
           const skillBoost = this.activeSkill === 'lightning_spinners' ? 1.45 : 1;
           const effectiveSpin = Math.abs(wmDef.speed) * this.windmillSpeedMultiplier * skillBoost;
-          const whipMag = Math.min(13.5, (5.4 + effectiveSpin * 28) * (skillBoost > 1 ? 1.15 : 1));
+          const whipMag = Math.min(
+            13.5,
+            (3.2 + effectiveSpin * 28) * (skillBoost > 1 ? 1.15 : 1)
+          );
           Matter.Body.setVelocity(meta.body, {
-            x: meta.body.velocity.x * 0.35 + tx * whipMag + nx * 2.8,
-            y: meta.body.velocity.y * 0.35 + ty * whipMag + ny * 2.2 - 1.6,
+            x: meta.body.velocity.x * 0.35 + tx * whipMag + nx * 2.4,
+            y: meta.body.velocity.y * 0.35 + ty * whipMag + ny * 2.0 - 1.4,
           });
           const arcColor = this.activeSkill === 'lightning_spinners' ? '#facc15' : wmDef.color;
           this.spawnParticleBurst(
@@ -1349,6 +1464,8 @@ export class PachinkoEngine {
     this.balls.set(ballId, {
       ballId,
       body: ball,
+      prevX: ball.position.x,
+      prevY: ball.position.y,
       radius,
       isGolden,
       isSplitBonus,
@@ -1439,10 +1556,17 @@ export class PachinkoEngine {
     return p;
   }
 
+  private getQualityScale(): number {
+    if (this.qualityTier === 'low') return 0.35;
+    if (this.qualityTier === 'medium') return 0.65;
+    return 1;
+  }
+
   private spawnParticleBurst(x: number, y: number, count: number, color: string): void {
-    for (let i = 0; i < count; i++) {
+    const scaledCount = Math.max(1, Math.round(count * this.getQualityScale()));
+    for (let i = 0; i < scaledCount; i++) {
       const p = this.acquireParticle();
-      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+      const angle = (Math.PI * 2 * i) / scaledCount + Math.random() * 0.5;
       const speed = 1.4 + Math.random() * 3.8;
       p.active = true;
       p.kind = 'element';
@@ -1469,7 +1593,8 @@ export class PachinkoEngine {
     count: number,
     color: string
   ): void {
-    for (let i = 0; i < count; i++) {
+    const scaledCount = Math.max(1, Math.round(count * this.getQualityScale()));
+    for (let i = 0; i < scaledCount; i++) {
       const p = this.acquireParticle();
       const spread = (Math.random() - 0.5) * Math.PI * 1.4;
       const speed = 2.6 + Math.random() * 4.8;
@@ -1545,14 +1670,23 @@ export class PachinkoEngine {
   }
 
   private stepPhysics(now: number): void {
-    // Rotate all 6 motorized windmills rapidly (boosted further by Lightning Spinners & Fever!)
+    // Capture previous positions/angles for 60-120Hz render interpolation
+    for (const meta of this.balls.values()) {
+      meta.prevX = meta.body.position.x;
+      meta.prevY = meta.body.position.y;
+    }
+
+    // Rotate motorized windmills ONLY when enabled (windmillSpeedMultiplier > 0)
     const modeBoost =
       this.feverLevel === 'super_fever' ? 1.38 : this.feverLevel === 'fever' ? 1.2 : 1;
     const skillWindmillBoost = this.activeSkill === 'lightning_spinners' ? 1.75 : 1;
     const speedFactor = this.windmillSpeedMultiplier * modeBoost * skillWindmillBoost;
     for (const wm of this.windmills) {
-      wm.angle += wm.speed * speedFactor;
-      Matter.Body.setAngle(wm.body, wm.angle);
+      wm.prevAngle = wm.angle;
+      if (speedFactor > 0) {
+        wm.angle += wm.speed * speedFactor;
+        Matter.Body.setAngle(wm.body, wm.angle);
+      }
     }
 
     // Apply magnetic / lucky-gate field forces BEFORE physics update
@@ -1587,14 +1721,14 @@ export class PachinkoEngine {
       }
     }
 
-    // Step synchronized 120Hz kinematic mechanical components & magnetic loop fields
-    const activeBallBodies: Matter.Body[] = [];
+    // Step synchronized 120Hz kinematic mechanical components & magnetic loop fields (zero-alloc scratch)
+    this.activeBallBodiesScratch.length = 0;
     for (const meta of this.balls.values()) {
       if (!meta.consumed) {
-        activeBallBodies.push(meta.body);
+        this.activeBallBodiesScratch.push(meta.body);
       }
     }
-    this.mechanicalEngine.step(FIXED_DT / 1000, activeBallBodies);
+    this.mechanicalEngine.step(FIXED_DT / 1000, this.activeBallBodiesScratch);
 
     Matter.Engine.update(this.engine, FIXED_DT);
 
@@ -1710,6 +1844,9 @@ export class PachinkoEngine {
         meta.journeyState = 'TRANSFERRING';
         Matter.Body.setPosition(b, { x: safeX, y: 706 });
         Matter.Body.setVelocity(b, { x: 0, y: 4.2 });
+        meta.prevX = safeX;
+        meta.prevY = 706;
+        meta.trail.length = 0;
         meta.anchorTime = now;
         meta.anchorX = safeX;
         meta.anchorY = 706;
@@ -1755,6 +1892,9 @@ export class PachinkoEngine {
           meta.anchorY = dropY;
           Matter.Body.setPosition(b, { x: dropX, y: dropY });
           Matter.Body.setVelocity(b, { x: (Math.random() - 0.5) * 1.2, y: 4.4 });
+          meta.prevX = dropX;
+          meta.prevY = dropY;
+          meta.trail.length = 0;
           if (rec) {
             rec.recoveryCount += 1;
             rec.state = 'TRANSFERRING';
@@ -1775,9 +1915,10 @@ export class PachinkoEngine {
         slowPlayfieldBalls.push(meta);
       }
 
-      // Record motion trail
+      // Record motion trail (length adapts to device quality tier)
+      const maxTrailLen = this.qualityTier === 'low' ? 3 : this.qualityTier === 'medium' ? 5 : 7;
       meta.trail.push({ x: b.position.x, y: b.position.y });
-      if (meta.trail.length > 7) {
+      while (meta.trail.length > maxTrailLen) {
         meta.trail.shift();
       }
     }
@@ -1898,9 +2039,11 @@ export class PachinkoEngine {
     }
   }
 
-  private render(): void {
+  private render(interpAlpha = 1): void {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+    const useGlow = this.qualityTier !== 'low';
+    const useBallGlow = useGlow && this.balls.size <= 28;
 
     // Apply subtle impact screen shake (auto-disabled when reducedMotion is active)
     const shakeX =
@@ -2067,47 +2210,30 @@ export class PachinkoEngine {
     // 3.5 Dynamic Cabinet Mechanical Components & Magnetic Fields (120Hz Synchronized)
     this.mechanicalEngine.render(ctx, this.lightingIntensity);
 
-    // 4. Shrine Roof Bezel around Central LCD Stage
-    const { x: lx, y: ly, width: lw, height: lh } = LCD_STAGE_RECT;
-    ctx.save();
-    ctx.strokeStyle =
-      this.feverLevel === 'super_fever' ? '#fbbf24' : this.activeCharacter.primaryColor;
-    ctx.lineWidth = 2.5;
-    ctx.shadowColor =
-      this.feverLevel === 'super_fever' ? '#fbbf24' : this.activeCharacter.primaryColor;
-    ctx.shadowBlur = 12 * this.lightingIntensity;
-    ctx.beginPath();
-    ctx.moveTo(lx - 4, ly + 10);
-    ctx.lineTo(lx + lw / 2, ly - 16);
-    ctx.lineTo(lx + lw + 4, ly + 10);
-    ctx.lineTo(lx + lw + 4, ly + lh);
-    ctx.lineTo(lx + lw - 28, ly + lh + 16);
-    ctx.lineTo(lx + 28, ly + lh + 16);
-    ctx.lineTo(lx - 4, ly + lh);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-
-    // 5. High-Speed Motorized Ball-Hitting Windmills (6 Fast Spinners)
+    // 4. Motorized Ball-Hitting Windmills (6 Spinners — idle when windmillSpeedMultiplier === 0)
     const isLightningSkill = this.activeSkill === 'lightning_spinners';
+    const windmillsSpinning = this.windmillSpeedMultiplier > 0;
     for (const wm of this.windmills) {
       const r = wm.radius;
       const dir = wm.speed >= 0 ? 1 : -1;
+      const wmAngle = wm.prevAngle + (wm.angle - wm.prevAngle) * interpAlpha;
       const bladeColor = isLightningSkill ? '#facc15' : wm.color;
       ctx.save();
       ctx.translate(wm.x, wm.y);
 
-      // High-speed motion blur sweep arcs
-      ctx.strokeStyle = bladeColor;
-      ctx.lineWidth = isLightningSkill ? 4.5 : 3.5;
-      ctx.globalAlpha = 0.28 + wm.flash * 0.48;
-      for (let k = 0; k < 4; k++) {
-        const a0 = wm.angle + (Math.PI / 2) * k;
-        ctx.beginPath();
-        ctx.arc(0, 0, r - 2, a0 - dir * (isLightningSkill ? 0.72 : 0.48), a0, dir < 0);
-        ctx.stroke();
+      // Motion blur sweep arcs ONLY while spinning
+      if (windmillsSpinning) {
+        ctx.strokeStyle = bladeColor;
+        ctx.lineWidth = isLightningSkill ? 4.5 : 3.5;
+        ctx.globalAlpha = 0.26 + wm.flash * 0.45;
+        for (let k = 0; k < 4; k++) {
+          const a0 = wmAngle + (Math.PI / 2) * k;
+          ctx.beginPath();
+          ctx.arc(0, 0, r - 2, a0 - dir * (isLightningSkill ? 0.72 : 0.48), a0, dir < 0);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
       if (wm.flash > 0.05) {
         ctx.beginPath();
@@ -2119,14 +2245,24 @@ export class PachinkoEngine {
         ctx.globalAlpha = 1;
       }
 
-      ctx.rotate(wm.angle);
+      ctx.rotate(wmAngle);
       const bladeGrad = ctx.createLinearGradient(-r, 0, r, 0);
-      bladeGrad.addColorStop(0, bladeColor);
+      bladeGrad.addColorStop(0, windmillsSpinning ? bladeColor : '#94a3b8');
       bladeGrad.addColorStop(0.5, '#ffffff');
-      bladeGrad.addColorStop(1, isLightningSkill ? '#38bdf8' : this.activeCharacter.primaryColor);
+      bladeGrad.addColorStop(
+        1,
+        windmillsSpinning
+          ? isLightningSkill
+            ? '#38bdf8'
+            : this.activeCharacter.primaryColor
+          : '#64748b'
+      );
       ctx.fillStyle = bladeGrad;
-      ctx.shadowColor = bladeColor;
-      ctx.shadowBlur = (10 + wm.flash * 14) * this.lightingIntensity;
+      if (useGlow) {
+        ctx.shadowColor = windmillsSpinning ? bladeColor : 'rgba(148,163,184,0.4)';
+        ctx.shadowBlur =
+          (windmillsSpinning ? 9 + wm.flash * 12 : 4 + wm.flash * 8) * this.lightingIntensity;
+      }
       ctx.beginPath();
       ctx.roundRect(-r, -3.2, r * 2, 6.4, 3);
       ctx.roundRect(-3.2, -r, 6.4, r * 2, 3);
@@ -2135,7 +2271,7 @@ export class PachinkoEngine {
       ctx.shadowBlur = 0;
       ctx.beginPath();
       ctx.arc(0, 0, 6, 0, Math.PI * 2);
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = windmillsSpinning ? '#fbbf24' : '#cbd5e1';
       ctx.fill();
       ctx.strokeStyle = '#09090f';
       ctx.lineWidth = 1.5;
@@ -2301,10 +2437,11 @@ export class PachinkoEngine {
     }
     ctx.restore();
 
-    // 9. Active Steel Balls (Normal Chrome, Golden Giant, Split-Shot Pink Neon, or 7-Style Super Fever Neon Balls)
+    // 9. Active Steel Balls (Interpolated 60-120Hz positions; Chrome, Golden Giant, Split-Shot, or 7-Style Super Fever Neon)
 
     for (const meta of this.balls.values()) {
-      const { x, y } = meta.body.position;
+      const x = meta.prevX + (meta.body.position.x - meta.prevX) * interpAlpha;
+      const y = meta.prevY + (meta.body.position.y - meta.prevY) * interpAlpha;
       const r = meta.radius;
       const isSuperFeverNeon = this.feverLevel === 'super_fever';
       const superNeon = isSuperFeverNeon
@@ -2366,14 +2503,16 @@ export class PachinkoEngine {
         sphereGrad.addColorStop(1, '#334155');
       }
       ctx.fillStyle = sphereGrad;
-      ctx.shadowColor = superNeon
-        ? superNeon.glow
-        : meta.isSplitBonus
-          ? 'rgba(244, 114, 182, 0.75)'
-          : isGoldLook
-            ? 'rgba(251, 191, 36, 0.72)'
-            : 'rgba(255, 255, 255, 0.35)';
-      ctx.shadowBlur = superNeon ? 13 : 7;
+      if (useBallGlow) {
+        ctx.shadowColor = superNeon
+          ? superNeon.glow
+          : meta.isSplitBonus
+            ? 'rgba(244, 114, 182, 0.72)'
+            : isGoldLook
+              ? 'rgba(251, 191, 36, 0.68)'
+              : 'rgba(255, 255, 255, 0.3)';
+        ctx.shadowBlur = superNeon ? 11 : 6;
+      }
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -2511,8 +2650,10 @@ export class PachinkoEngine {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.size;
         ctx.lineCap = 'round';
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 6;
+        if (useGlow) {
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 5;
+        }
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * 2.3, p.y - p.vy * 2.3);
@@ -2604,11 +2745,18 @@ export class PachinkoEngine {
           this.accumulator -= FIXED_DT;
           subSteps += 1;
         }
-        this.updateEffects(clampedDt / 1000);
-        this.render();
+        // Clamp residual accumulator if device fell behind so interpolation stays bounded
+        if (this.accumulator > FIXED_DT) {
+          this.accumulator = FIXED_DT;
+        }
+        const dtSec = clampedDt / 1000;
+        this.updateEffects(dtSec);
+        this.evaluateAdaptiveQuality(dtSec);
+        const interpAlpha = Math.max(0, Math.min(1, this.accumulator / FIXED_DT));
+        this.render(interpAlpha);
         this.hasRenderedPausedFrame = false;
       } else if (!this.hasRenderedPausedFrame) {
-        this.render();
+        this.render(1);
         this.hasRenderedPausedFrame = true;
       }
 

@@ -33,7 +33,7 @@ export function SuperFeverScreen({
   const bonusPoints = completed ? 1000 : activatedIds.length * 150;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-4 py-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-6">
       <div className="w-full overflow-hidden rounded-3xl border border-amber-400/40 bg-[#0e071a]/95 p-6 shadow-[0_0_65px_rgba(244,114,182,0.28)] md:p-8">
         <div className="text-center">
           <div className="text-xs font-semibold tracking-widest text-amber-300">
@@ -124,7 +124,7 @@ export function SuperFeverScreen({
           <button
             type="button"
             onClick={() => onCompleteHarmony(bonusPoints)}
-            className="cursor-pointer rounded-xl bg-gradient-to-r from-amber-400 via-pink-400 to-sky-400 px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
+            className="min-h-[48px] cursor-pointer touch-manipulation rounded-xl bg-gradient-to-r from-amber-400 via-pink-400 to-sky-400 px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
           >
             {completed ? 'เริ่มซูเปอร์ฟีเวอร์ 3× ทันที' : 'ข้ามตราประทับและเข้าซูเปอร์ฟีเวอร์'}
           </button>

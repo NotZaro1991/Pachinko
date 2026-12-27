@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowLeft, Flag, Play } from 'lucide-react';
 import { CabinetCustomizationModal } from './components/CabinetCustomizationModal';
 import { CabinetLighting } from './components/CabinetLighting';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -71,19 +72,16 @@ import type {
 
 function PachinkoArcadeApp() {
   const [screen, setScreen] = useState<ScreenId>('menu');
+  const [exitConfirmModal, setExitConfirmModal] = useState<{
+    targetScreen: ScreenId;
+    isBackAction: boolean;
+  } | null>(null);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadGuestProfile());
   const [config, setConfig] = useState<GameConfig>(DEFAULT_GAME_CONFIG);
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => loadAudioSettings());
   const [activeWorld, setActiveWorld] = useState<EnvironmentWorldId>('aquarium');
   const [celebrationSignal, setCelebrationSignal] = useState(0);
   const [lightingErrorFlash, setLightingErrorFlash] = useState(false);
-  const [lowLightMode, setLowLightMode] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('pachinko_low_light_mode') === '1';
-    } catch {
-      return false;
-    }
-  });
 
   // 10 Switchable Cabinet Skills + 30 Neon Sign Cabinet Titles + 5 Neon Lighting Palettes
   const initialCustom = loadCabinetCustomization();
@@ -126,7 +124,7 @@ function PachinkoArcadeApp() {
   const [coinsInserted, setCoinsInserted] = useState(0);
   const [releaseCount, setReleaseCount] = useState(10);
   const [queuedReleaseBalls, setQueuedReleaseBalls] = useState(0);
-  const [windmillSpeed, setWindmillSpeed] = useState(1.5);
+  const [windmillSpeed, setWindmillSpeed] = useState(0);
   const [launchPower, setLaunchPower] = useState(64);
   const [stageDialogue, setStageDialogue] = useState('');
   const [recentEvents, setRecentEvents] = useState<PhysicsGateEvent[]>([]);
@@ -158,6 +156,18 @@ function PachinkoArcadeApp() {
   const feverCountRef = useRef<number>(0);
   const feverCycleCountRef = useRef<number>(0);
   const superFeverCountRef = useRef<number>(0);
+  const screenRef = useRef<ScreenId>('menu');
+  const screenHistoryRef = useRef<ScreenId[]>([]);
+  const backInterceptorRef = useRef<(() => boolean) | null>(null);
+  const activeBallsRef = useRef<number>(0);
+  const liveSessionScoreRef = useRef<number>(0);
+  const exitConfirmOpenRef = useRef<boolean>(false);
+  const customModalOpenRef = useRef<boolean>(false);
+  const superFeverCelebrationOpenRef = useRef<boolean>(false);
+
+  const registerBackInterceptor = useCallback((fn: (() => boolean) | null) => {
+    backInterceptorRef.current = fn;
+  }, []);
   const comboRef = useRef<number>(0);
   const gameModeRef = useRef<GameMode>('normal');
   const sessionScoreRef = useRef<number>(0);
@@ -225,6 +235,30 @@ function PachinkoArcadeApp() {
   }, [roundState]);
 
   useEffect(() => {
+    screenRef.current = screen;
+  }, [screen]);
+
+  useEffect(() => {
+    activeBallsRef.current = activeBalls;
+  }, [activeBalls]);
+
+  useEffect(() => {
+    liveSessionScoreRef.current = liveSessionScore;
+  }, [liveSessionScore]);
+
+  useEffect(() => {
+    exitConfirmOpenRef.current = exitConfirmModal !== null;
+  }, [exitConfirmModal]);
+
+  useEffect(() => {
+    customModalOpenRef.current = customModalTab !== null;
+  }, [customModalTab]);
+
+  useEffect(() => {
+    superFeverCelebrationOpenRef.current = superFeverCelebrationOpen;
+  }, [superFeverCelebrationOpen]);
+
+  useEffect(() => {
     profileRef.current = profile;
   }, [profile]);
 
@@ -232,20 +266,255 @@ function PachinkoArcadeApp() {
     configRef.current = config;
   }, [config]);
 
+  const commitScreenChange = useCallback(
+    (
+      nextScreen: ScreenId,
+      options?: { pushHistory?: boolean; pushBrowser?: boolean; clearHistory?: boolean }
+    ) => {
+      if (nextScreen === 'fever' || nextScreen === 'freegame') return;
+      const current = screenRef.current;
+      if (nextScreen === current) return;
+
+      if (current === 'gameplay' && nextScreen !== 'gameplay') {
+        arcadeStopRef.current();
+        setQueuedReleaseBalls(0);
+      }
+
+      if (options?.clearHistory) {
+        screenHistoryRef.current = [];
+      } else if (options?.pushHistory !== false) {
+        const stack = screenHistoryRef.current;
+        if (stack[stack.length - 1] !== current) {
+          stack.push(current);
+          if (stack.length > 24) stack.shift();
+        }
+      }
+
+      screenRef.current = nextScreen;
+      setScreen(nextScreen);
+      setExitConfirmModal(null);
+
+      if (options?.pushBrowser !== false && typeof window !== 'undefined') {
+        try {
+          window.history.pushState(
+            { pachinkoScreen: nextScreen, depth: screenHistoryRef.current.length },
+            ''
+          );
+        } catch {
+          // Safe fallback in restricted iframe contexts
+        }
+      }
+    },
+    []
+  );
+
+  const requestNavigate = useCallback(
+    (nextScreen: ScreenId, isBackAction = false) => {
+      if (nextScreen === 'fever' || nextScreen === 'freegame') return;
+      const current = screenRef.current;
+      if (nextScreen === current) return;
+
+      if (current === 'gameplay' && nextScreen !== 'gameplay') {
+        if (feverOverlayOpenRef.current) return;
+        const ballsMoving = activeBallsRef.current > 0;
+        const isSettling =
+          roundStateRef.current === 'WAITING_FOR_BALLS' || roundStateRef.current === 'SCORING';
+        const hasActiveProgress =
+          ballsLaunchedRef.current > 0 || liveSessionScoreRef.current > 0;
+
+        if (ballsMoving || isSettling || hasActiveProgress) {
+          arcadeStopRef.current();
+          setQueuedReleaseBalls(0);
+          setExitConfirmModal({ targetScreen: nextScreen, isBackAction });
+          return;
+        }
+      }
+
+      commitScreenChange(nextScreen, {
+        pushHistory: !isBackAction,
+        pushBrowser: true,
+      });
+    },
+    [commitScreenChange]
+  );
+
+  const requestNavigateBack = useCallback(
+    (fromPopstate = false) => {
+      if (exitConfirmOpenRef.current) {
+        setExitConfirmModal(null);
+        if (fromPopstate && typeof window !== 'undefined') {
+          try {
+            window.history.pushState({ pachinkoScreen: screenRef.current, guard: true }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      if (customModalOpenRef.current) {
+        setCustomModalTab(null);
+        if (fromPopstate && typeof window !== 'undefined') {
+          try {
+            window.history.pushState({ pachinkoScreen: screenRef.current, guard: true }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      if (superFeverCelebrationOpenRef.current) {
+        setSuperFeverCelebration(null);
+        if (fromPopstate && typeof window !== 'undefined') {
+          try {
+            window.history.pushState({ pachinkoScreen: screenRef.current, guard: true }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      if (feverOverlayOpenRef.current) {
+        if (fromPopstate && typeof window !== 'undefined') {
+          try {
+            window.history.pushState({ pachinkoScreen: 'gameplay', guard: true }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      // Let active child screen modals or nested sub-views (e.g. album, reader, dock modal) handle Back first
+      if (backInterceptorRef.current && backInterceptorRef.current()) {
+        if (fromPopstate && typeof window !== 'undefined') {
+          try {
+            window.history.pushState({ pachinkoScreen: screenRef.current, guard: true }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      const current = screenRef.current;
+      if (current === 'menu') return;
+
+      const stack = screenHistoryRef.current;
+      let targetScreen: ScreenId = 'menu';
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i] !== current) {
+          targetScreen = stack[i];
+          break;
+        }
+      }
+
+      if (current === 'gameplay') {
+        const ballsMoving = activeBallsRef.current > 0;
+        const isSettling =
+          roundStateRef.current === 'WAITING_FOR_BALLS' || roundStateRef.current === 'SCORING';
+        const hasActiveProgress =
+          ballsLaunchedRef.current > 0 || liveSessionScoreRef.current > 0;
+
+        if (ballsMoving || isSettling || hasActiveProgress) {
+          if (fromPopstate && typeof window !== 'undefined') {
+            try {
+              window.history.pushState({ pachinkoScreen: 'gameplay', guard: true }, '');
+            } catch {
+              // ignore
+            }
+          }
+          arcadeStopRef.current();
+          setQueuedReleaseBalls(0);
+          setExitConfirmModal({ targetScreen, isBackAction: true });
+          return;
+        }
+      }
+
+      while (stack.length > 0) {
+        const popped = stack.pop();
+        if (popped && popped !== current) {
+          targetScreen = popped;
+          break;
+        }
+      }
+
+      commitScreenChange(targetScreen, {
+        pushHistory: false,
+        pushBrowser: !fromPopstate,
+      });
+    },
+    [commitScreenChange]
+  );
+
+  const handleConfirmExitGameplay = useCallback(() => {
+    if (!exitConfirmModal) return;
+    const isSettling =
+      roundStateRef.current === 'WAITING_FOR_BALLS' || roundStateRef.current === 'SCORING';
+    if (activeBallsRef.current > 0 || isSettling) {
+      return;
+    }
+    soundEngine.ensureContext();
+    soundEngine.playUiClick();
+    const { targetScreen, isBackAction } = exitConfirmModal;
+    if (isBackAction) {
+      const stack = screenHistoryRef.current;
+      while (stack.length > 0 && stack[stack.length - 1] === 'gameplay') {
+        stack.pop();
+      }
+      if (stack.length > 0 && stack[stack.length - 1] === targetScreen) {
+        stack.pop();
+      }
+    }
+    commitScreenChange(targetScreen, {
+      pushHistory: !isBackAction,
+      pushBrowser: true,
+    });
+  }, [exitConfirmModal, commitScreenChange]);
+
+  // Integrate Browser / Android Back button & Desktop Escape key smoothly without double-exit bugs
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.replaceState({ pachinkoScreen: 'menu', depth: 0 }, '');
+    } catch {
+      // ignore in sandboxed iframes
+    }
+    const handlePopState = () => {
+      requestNavigateBack(true);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (
+        exitConfirmOpenRef.current ||
+        customModalOpenRef.current ||
+        superFeverCelebrationOpenRef.current ||
+        backInterceptorRef.current !== null ||
+        screenRef.current !== 'menu'
+      ) {
+        e.preventDefault();
+        soundEngine.ensureContext();
+        soundEngine.playUiClick();
+        requestNavigateBack(false);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [requestNavigateBack]);
+
   // Apply sound settings
   useEffect(() => {
     soundEngine.updateSettings(audioSettings);
     saveAudioSettings(audioSettings);
   }, [audioSettings]);
-
-  // Persist Low-Light eye-comfort mode preference
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('pachinko_low_light_mode', lowLightMode ? '1' : '0');
-    } catch {
-      // Ignore storage failures
-    }
-  }, [lowLightMode]);
 
   // Load live game config from Firestore (gracefully falls back to defaults)
   useEffect(() => {
@@ -447,16 +716,16 @@ function PachinkoArcadeApp() {
     } else if (ballsLaunchedRef.current === 0 && sessionScoreRef.current === 0) {
       setRemainingBalls(config.startingBalls);
     }
-    setScreen('gameplay');
-  }, [config.startingBalls, resetSession]);
+    commitScreenChange('gameplay');
+  }, [config.startingBalls, resetSession, commitScreenChange]);
 
   const handlePlayAgain = useCallback(() => {
     soundEngine.ensureContext();
     soundEngine.playUiClick();
     // Previous round is fully complete -> randomly lock a brand-new mechanical cabinet (1..10)
     resetSession(true);
-    setScreen('gameplay');
-  }, [resetSession]);
+    commitScreenChange('gameplay');
+  }, [resetSession, commitScreenChange]);
 
   const handleSelectCharacter = useCallback(
     async (id: CharacterId) => {
@@ -480,9 +749,9 @@ function PachinkoArcadeApp() {
       if (roundStateRef.current === 'RESULT') {
         resetSession(true);
       }
-      setScreen('gameplay');
+      commitScreenChange('gameplay');
     },
-    [handleSelectCharacter, resetSession]
+    [handleSelectCharacter, resetSession, commitScreenChange]
   );
 
   const handleLaunchBall = useCallback((): boolean => {
@@ -563,9 +832,7 @@ function PachinkoArcadeApp() {
     soundEngine.playBallDispense(ballsAdded);
     setCoinsInserted((c) => c + safeCoins);
     setRemainingBalls((r) => r + ballsAdded);
-    arcadeNotifyRef.current(
-      `หยอด ${safeCoins} เหรียญ (+${ballsAdded} ลูกเหล็ก · อัตรา 1 เหรียญ = ${BALLS_PER_COIN} ลูก)`
-    );
+    arcadeNotifyRef.current(`หยอด ${safeCoins} เหรียญเรียบร้อย`);
   }, []);
 
   const handleStartBallRelease = useCallback((count: number) => {
@@ -820,7 +1087,7 @@ function PachinkoArcadeApp() {
           superFeverMaxTriggeredRef.current = false;
           setSuperFeverRunScore(0);
           setSuperFeverMaxAchieved(false);
-          setScreen('super_fever');
+          commitScreenChange('super_fever');
         } else {
           trackSuperFeverScoreGain(awardedPoints);
         }
@@ -904,7 +1171,7 @@ function PachinkoArcadeApp() {
         setSuperFeverRunScore(nextRunScore);
       }
       soundEngine.playUiClick();
-      setScreen('gameplay');
+      commitScreenChange('gameplay', { pushHistory: false });
       if (
         !superFeverMaxTriggeredRef.current &&
         superFeverRunScoreRef.current >= superFeverMaxTarget
@@ -914,7 +1181,7 @@ function PachinkoArcadeApp() {
         triggerSuperFeverGrandCelebration(superFeverRunScoreRef.current, true);
       }
     },
-    [superFeverMaxTarget, triggerSuperFeverGrandCelebration]
+    [superFeverMaxTarget, triggerSuperFeverGrandCelebration, commitScreenChange]
   );
 
   const handleBallCollected = useCallback(
@@ -1000,7 +1267,7 @@ function PachinkoArcadeApp() {
           setRoundState('RESULT');
           soundEngine.playVictory();
           soundEngine.speakCharacterLine(activeGoddess, activeGoddess.dialogues.victory);
-          setScreen('results');
+          commitScreenChange('results');
         } catch {
           roundScoringLockRef.current = false;
           setRoundState('ACTIVE_PLAY');
@@ -1019,7 +1286,7 @@ function PachinkoArcadeApp() {
       void tryFinalizeRound();
     }, 180);
     return () => window.clearInterval(poll);
-  }, [roundState, ledgerSnapshot, activeBalls, profile, activeGoddess, config]);
+  }, [roundState, ledgerSnapshot, activeBalls, profile, activeGoddess, config, commitScreenChange]);
 
   const lightingMode: LightingMode = lightingErrorFlash
     ? 'error'
@@ -1033,15 +1300,12 @@ function PachinkoArcadeApp() {
               ? 'normal'
               : 'idle';
 
-  const baseLightIntensity =
+  const effectiveLightIntensity =
     config.lightingPreset === 'minimal'
       ? audioSettings.lightingIntensity * 0.45
       : config.lightingPreset === 'soft_luxury'
         ? audioSettings.lightingIntensity * 0.72
         : audioSettings.lightingIntensity;
-  const effectiveLightIntensity = lowLightMode
-    ? Math.min(0.4, baseLightIntensity * 0.52)
-    : baseLightIntensity;
 
   const navItems: Array<{ id: ScreenId; label: string }> = [
     { id: 'gameplay', label: 'เล่นตู้' },
@@ -1062,35 +1326,53 @@ function PachinkoArcadeApp() {
       reducedMotion={audioSettings.reducedMotion}
       celebrationSignal={celebrationSignal}
     >
-      {/* Strict 3-Zone Top Bar Contract (Thai) — GPU-light on mobile */}
+      {/* Strict 3-Zone Top Bar Contract (Thai) with Top-Left Back Button & Safe Area Support */}
       <header
-        className="sticky top-[5px] z-30 border-b bg-[#080412] md:bg-[#080412]/92 md:backdrop-blur-md"
+        className="sticky top-[5px] z-30 border-b bg-[#080412] pt-[env(safe-area-inset-top)] md:bg-[#080412]/94 md:backdrop-blur-md"
         style={{
           borderColor: `${activeNeonPalette.primary}40`,
-          boxShadow: `0 4px 20px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.16)')}`,
+          boxShadow: `0 4px 18px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.14)')}`,
         }}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-3 py-2 sm:px-6 md:gap-8 md:py-3">
-          {/* Zone 1: Single-line Glowing Neon Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playUiClick();
-              setScreen('menu');
-            }}
-            className="font-display neon-text-flow cursor-pointer text-sm font-extrabold tracking-wide whitespace-nowrap shrink-0 sm:text-lg"
-            style={{
-              backgroundImage: activeNeonPalette.textGradient,
-              filter: `drop-shadow(0 0 10px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.62)')})`,
-            }}
-          >
-            ห้าเทพธิดา ปาจิงโกะ
-          </button>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-5 md:gap-6 md:px-6 md:py-2.5">
+          {/* Zone 1: Prominent Top-Left Back Button (when not on Menu) + Single-line Neon Brand Wordmark */}
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            {screen !== 'menu' && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.ensureContext();
+                  soundEngine.playUiClick();
+                  requestNavigateBack(false);
+                }}
+                aria-label="กลับหน้าก่อนหน้า"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-purple-300/40 bg-[#1a0e32] px-3 text-xs font-bold text-zinc-100 shadow-md transition-transform hover:border-cyan-300/60 hover:bg-[#241344] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 sm:px-3.5 sm:text-sm"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span>กลับ</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.ensureContext();
+                soundEngine.playUiClick();
+                requestNavigate('menu');
+              }}
+              className="font-display neon-text-flow min-h-[44px] cursor-pointer touch-manipulation truncate text-left text-sm font-extrabold tracking-wide whitespace-nowrap sm:text-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+              style={{
+                backgroundImage: activeNeonPalette.textGradient,
+                filter: `drop-shadow(0 0 8px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.45)')})`,
+              }}
+            >
+              ห้าเทพธิดา ปาจิงโกะ
+            </button>
+          </div>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
           <nav
             aria-label="เมนูนำทางหลัก"
-            className="hidden items-center gap-6 text-sm font-medium text-zinc-400 md:flex"
+            className="hidden items-center gap-5 text-sm font-medium text-zinc-300 md:flex lg:gap-6"
           >
             {navItems.map((item) => {
               const active = screen === item.id;
@@ -1101,23 +1383,18 @@ function PachinkoArcadeApp() {
                   onClick={() => {
                     soundEngine.ensureContext();
                     soundEngine.playUiClick();
-                    if (screen === 'gameplay' && item.id !== 'gameplay') {
-                      arcadeStopRef.current();
-                      setQueuedReleaseBalls(0);
-                      setActiveBalls(0);
-                    }
-                    setScreen(item.id);
+                    requestNavigate(item.id);
                   }}
-                  className={`cursor-pointer border-b-2 py-1 transition-all whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] cursor-pointer touch-manipulation border-b-2 px-1 py-1 transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
                     active
-                      ? 'font-semibold text-white'
-                      : 'border-transparent hover:border-white/30 hover:text-zinc-100'
+                      ? 'font-bold text-white'
+                      : 'border-transparent text-zinc-300 hover:border-white/30 hover:text-white'
                   }`}
                   style={
                     active
                       ? {
                           borderColor: activeNeonPalette.primary,
-                          textShadow: `0 0 12px ${activeNeonPalette.glowRgba}`,
+                          textShadow: `0 0 10px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.55)')}`,
                         }
                       : undefined
                   }
@@ -1136,15 +1413,15 @@ function PachinkoArcadeApp() {
                 soundEngine.ensureContext();
                 soundEngine.playUiClick();
                 if (screen === 'gameplay') {
-                  setScreen('settings');
+                  requestNavigate('settings');
                 } else {
                   handleStartPlay();
                 }
               }}
-              className="min-h-[38px] cursor-pointer rounded-lg px-3.5 py-2 text-xs font-extrabold text-zinc-950 transition-transform active:scale-95 whitespace-nowrap shrink-0 sm:px-4"
+              className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl px-3.5 py-2 text-xs font-extrabold text-zinc-950 transition-transform active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 sm:px-4 sm:text-sm"
               style={{
                 background: `linear-gradient(135deg, ${activeNeonPalette.primary}, ${activeNeonPalette.secondary})`,
-                boxShadow: `0 0 18px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.5)')}`,
+                boxShadow: `0 0 14px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.38)')}`,
               }}
             >
               {screen === 'gameplay' ? 'ตั้งค่าตู้' : 'เข้าเล่นตู้'}
@@ -1152,8 +1429,8 @@ function PachinkoArcadeApp() {
           </div>
         </div>
 
-        {/* Mobile Compact Horizontal Nav Strip */}
-        <div className="flex items-center justify-between gap-1 overflow-x-auto border-t border-white/5 px-2 py-1 text-xs md:hidden">
+        {/* Mobile Compact Horizontal Nav Strip (>=44px touch height, thumb-friendly) */}
+        <div className="flex items-center justify-between gap-1.5 overflow-x-auto border-t border-white/8 px-2.5 py-1.5 text-xs md:hidden">
           {navItems.map((item) => {
             const active = screen === item.id;
             return (
@@ -1163,17 +1440,12 @@ function PachinkoArcadeApp() {
                 onClick={() => {
                   soundEngine.ensureContext();
                   soundEngine.playUiClick();
-                  if (screen === 'gameplay' && item.id !== 'gameplay') {
-                    arcadeStopRef.current();
-                    setQueuedReleaseBalls(0);
-                    setActiveBalls(0);
-                  }
-                  setScreen(item.id);
+                  requestNavigate(item.id);
                 }}
-                className={`min-h-[38px] flex-1 cursor-pointer rounded-lg px-2 font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[44px] flex-1 cursor-pointer touch-manipulation rounded-xl px-2.5 font-bold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                   active
-                    ? 'bg-pink-500/18 text-pink-200'
-                    : 'text-zinc-400 active:bg-white/8'
+                    ? 'border border-purple-400/50 bg-purple-500/25 text-white'
+                    : 'text-zinc-300 active:bg-white/10'
                 }`}
               >
                 {item.label}
@@ -1183,8 +1455,8 @@ function PachinkoArcadeApp() {
         </div>
       </header>
 
-      {/* Screen Router */}
-      <div className="flex flex-1 flex-col">
+      {/* Screen Router (Compositor-Only Smooth Entrance Transition) */}
+      <div key={screen} className="animate-screen-enter flex flex-1 flex-col">
         {screen === 'menu' ? (
           <MainMenuScreen
             profile={profile}
@@ -1195,7 +1467,7 @@ function PachinkoArcadeApp() {
             onNavigate={(s) => {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
-              setScreen(s);
+              requestNavigate(s);
             }}
             onQuickSelectGoddess={(id) => void handleSelectCharacter(id)}
             onSelectWorld={(w) => {
@@ -1220,6 +1492,7 @@ function PachinkoArcadeApp() {
               soundEngine.ensureContext();
               soundEngine.speakCharacterLine(g, line);
             }}
+            onRegisterBackInterceptor={registerBackInterceptor}
           />
         ) : screen === 'gameplay' ? (
           <GameplayScreen
@@ -1260,18 +1533,14 @@ function PachinkoArcadeApp() {
               superFeverCelebrationOpen ||
               feverOverlayOpen
             }
+            controlsLocked={exitConfirmModal !== null}
+            onRegisterBackInterceptor={registerBackInterceptor}
             muted={audioSettings.muted}
-            lowLightMode={lowLightMode}
             audioSettings={audioSettings}
             unlockedCharacterIds={profile.unlockedCharacters}
             reactionTick={reactionTick}
             lastHitGateType={lastHitGateType}
             lightingIntensity={effectiveLightIntensity}
-            onToggleLowLightMode={() => {
-              soundEngine.ensureContext();
-              soundEngine.playUiClick();
-              setLowLightMode((v) => !v);
-            }}
             onSelectWorld={(w) => {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
@@ -1342,19 +1611,16 @@ function PachinkoArcadeApp() {
             onNavigate={(nextScreen) => {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
-              if (nextScreen === 'fever' || nextScreen === 'freegame') {
-                return;
-              }
-              if (nextScreen !== 'gameplay') {
-                arcadeStopRef.current();
-                setQueuedReleaseBalls(0);
-                setActiveBalls(0);
-              }
-              setScreen(nextScreen);
+              requestNavigate(nextScreen);
             }}
           />
         ) : screen === 'novel' ? (
-          <NovelSystemScreen initialCharacterId={activeGoddess.id} />
+          <NovelSystemScreen
+            initialCharacterId={activeGoddess.id}
+            profile={profile}
+            config={config}
+            onRegisterBackInterceptor={registerBackInterceptor}
+          />
         ) : screen === 'fever' || screen === 'freegame' ? (
           <MainMenuScreen
             profile={profile}
@@ -1365,7 +1631,7 @@ function PachinkoArcadeApp() {
             onNavigate={(s) => {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
-              setScreen(s);
+              requestNavigate(s);
             }}
             onQuickSelectGoddess={(id) => void handleSelectCharacter(id)}
             onSelectWorld={(w) => {
@@ -1391,7 +1657,7 @@ function PachinkoArcadeApp() {
             result={lastResult}
             roundLedger={finalRoundLedger}
             onPlayAgain={handlePlayAgain}
-            onNavigate={(s) => setScreen(s)}
+            onNavigate={(s) => requestNavigate(s)}
           />
         ) : screen === 'gallery' ? (
           <GalleryScreen
@@ -1400,6 +1666,7 @@ function PachinkoArcadeApp() {
               soundEngine.ensureContext();
               soundEngine.speakCharacterLine(g, line);
             }}
+            onRegisterBackInterceptor={registerBackInterceptor}
           />
         ) : screen === 'profile' ? (
           <ProfileScreen
@@ -1415,7 +1682,7 @@ function PachinkoArcadeApp() {
               setProfile(updated);
               saveGuestProfile(updated);
             }}
-            onNavigate={(s) => setScreen(s)}
+            onNavigate={(s) => requestNavigate(s)}
           />
         ) : screen === 'ranking' ? (
           <RankingScreen
@@ -1479,9 +1746,111 @@ function PachinkoArcadeApp() {
             onContinueToBoard={handleExitFeverOverlay}
             onBackToMenu={() => {
               handleExitFeverOverlay();
-              setScreen('menu');
+              commitScreenChange('menu', { clearHistory: true });
             }}
           />
+        </div>
+      )}
+
+      {/* Active Gameplay Exit Protection Modal (Blocks exit while balls move & preserves score/balls) */}
+      {exitConfirmModal !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-gameplay-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
+          onClick={() => setExitConfirmModal(null)}
+        >
+          <div
+            className="animate-modal-enter w-full max-w-md rounded-2xl border border-purple-400/40 bg-[#120824] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+                  activeBalls > 0 || roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING'
+                    ? 'border-rose-400/60 bg-rose-500/20 text-rose-300'
+                    : 'border-amber-400/50 bg-amber-500/18 text-amber-300'
+                }`}
+              >
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="exit-gameplay-title"
+                  className="font-display text-lg font-extrabold text-zinc-100"
+                >
+                  {activeBalls > 0 || roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING'
+                    ? 'ลูกเหล็กกำลังเคลื่อนที่บนกระดาน'
+                    : 'ต้องการออกจากหน้าตู้ชั่วคราวหรือไม่?'}
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
+                  {activeBalls > 0 || roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING'
+                    ? `ยังมีลูกเหล็กกำลังวิ่งอยู่ในตู้ ${activeBalls} ลูก กรุณารอสักครู่ให้ลูกเหล็กตกเข้าช่องรับทั้งหมดก่อน เพื่อไม่ให้คะแนนและลูกเหล็กตกหล่น`
+                    : 'คะแนนรอบนี้และลูกเหล็กคงเหลือทั้งหมดจะถูกเก็บรักษาไว้ ไม่ถูกรีเซ็ต คุณสามารถกลับมาเล่นต่อได้ทันที'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-black/40 p-3 text-center">
+              <div>
+                <div className="text-xs text-zinc-400">คะแนนรอบนี้</div>
+                <div className="font-mono-num mt-0.5 text-base font-black text-amber-300">
+                  {liveSessionScore.toLocaleString()} แต้ม
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-zinc-400">ลูกเหล็กคงเหลือ / ในตู้</div>
+                <div className="font-mono-num mt-0.5 text-base font-black text-cyan-300">
+                  {remainingBalls} / {activeBalls} ลูก
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setExitConfirmModal(null);
+                }}
+                className="flex min-h-[48px] w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-500 to-purple-500 px-4 text-sm font-extrabold text-white shadow-lg transition-transform active:scale-95"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                เล่นต่อในตู้
+              </button>
+
+              <button
+                type="button"
+                disabled={
+                  activeBalls > 0 || roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING'
+                }
+                onClick={handleConfirmExitGameplay}
+                className="flex min-h-[48px] w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/15 px-4 text-sm font-bold text-cyan-100 transition-transform hover:bg-cyan-500/25 active:scale-95 disabled:cursor-not-allowed disabled:border-rose-400/35 disabled:bg-rose-500/12 disabled:text-rose-200/80"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                {activeBalls > 0 || roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING'
+                  ? `รอลูกเหล็กหยุดนิ่ง (${activeBalls} ลูก)...`
+                  : 'กลับหน้าก่อนหน้า (เก็บคะแนนไว้)'}
+              </button>
+
+              {ballsLaunched > 0 &&
+                roundState !== 'WAITING_FOR_BALLS' &&
+                roundState !== 'SCORING' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExitConfirmModal(null);
+                      handleFinishSession();
+                    }}
+                    className="flex min-h-[44px] w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/12 px-4 text-xs font-bold text-amber-200 transition-colors hover:bg-amber-500/22 active:scale-95"
+                  >
+                    <Flag className="h-4 w-4" />
+                    จบเกมรอบนี้และบันทึกคะแนนทันที
+                  </button>
+                )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1493,7 +1862,6 @@ function PachinkoArcadeApp() {
           achievedScore={superFeverCelebration.achievedScore}
           targetScore={superFeverCelebration.targetScore}
           bonusAwarded={superFeverCelebration.bonusAwarded}
-          lowLightMode={lowLightMode}
           reducedMotion={audioSettings.reducedMotion}
           onClose={() => {
             soundEngine.playUiClick();

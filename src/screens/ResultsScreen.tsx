@@ -40,7 +40,7 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
   );
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 pb-16 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-4xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div
         className="overflow-hidden rounded-3xl border border-pink-400/25 bg-[#0d0719]/92 shadow-2xl"
         style={{
@@ -186,7 +186,7 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
               <button
                 type="button"
                 onClick={onPlayAgain}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-zinc-950 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-zinc-950 transition-transform active:scale-95 whitespace-nowrap shrink-0"
                 style={{
                   background: `linear-gradient(135deg, ${goddess.primaryColor}, ${goddess.secondaryColor})`,
                 }}
@@ -197,7 +197,7 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
               <button
                 type="button"
                 onClick={() => onNavigate('ranking')}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition-transform hover:bg-white/10 active:scale-95 whitespace-nowrap shrink-0"
               >
                 <Trophy className="h-4 w-4 text-amber-300" />
                 ดูตารางอันดับ
@@ -205,7 +205,7 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
               <button
                 type="button"
                 onClick={() => onNavigate('menu')}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition-transform hover:bg-white/10 active:scale-95 whitespace-nowrap shrink-0"
               >
                 <Home className="h-4 w-4" />
                 กลับหน้าหลัก

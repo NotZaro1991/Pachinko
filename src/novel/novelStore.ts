@@ -1,4 +1,10 @@
-import type { CharacterId } from '../types/game';
+import {
+  evaluatePoseUnlock,
+  GODDESS_MAP,
+  GODDESS_POSE_CATALOG,
+  isCharacterEffectivelyUnlocked,
+} from '../data/characters';
+import type { CharacterId, GameConfig, PlayerProfile } from '../types/game';
 import { INITIAL_NOVEL_CHARACTERS, NOVEL_CHARACTER_MAP } from './characterProfiles';
 import { buildInitial70Articles, countThaiWords } from './storySeedBuilder';
 import type {
@@ -263,174 +269,101 @@ export function giveCharacterHeart(
   return nextDb;
 }
 
-export function updateNovelArticle(
-  db: NovelDatabaseState,
-  articleId: string,
-  patch: Partial<
-    Pick<
-      NovelArticleRecord,
-      'title' | 'location' | 'summary' | 'content' | 'published' | 'image_slot_index' | 'ai_generated'
-    >
-  >
-): NovelDatabaseState {
-  const existing = db.articles[articleId];
-  if (!existing) return db;
-
-  const char = db.characters[existing.character_id];
-  let coverImage = existing.cover_image;
-  let slotIdx = existing.image_slot_index;
-
-  if (patch.image_slot_index !== undefined) {
-    const safeIdx = Math.max(1, Math.min(7, Math.round(patch.image_slot_index)));
-    const slot = char.images[safeIdx - 1];
-    if (slot) {
-      coverImage = slot.imageUrl;
-      slotIdx = safeIdx;
-    }
-  }
-
-  const nextContent = patch.content ?? existing.content;
-  const updated: NovelArticleRecord = {
-    ...existing,
-    ...patch,
-    cover_image: coverImage,
-    image_slot_index: slotIdx,
-    content: nextContent,
-    word_count: countThaiWords(nextContent),
-    updated_at: Date.now(),
-  };
-
-  const nextDb: NovelDatabaseState = {
-    ...db,
-    articles: {
-      ...db.articles,
-      [articleId]: updated,
-    },
-  };
-  saveNovelDatabase(nextDb);
-  return nextDb;
+export interface NovelUnlockStatus {
+  unlocked: boolean;
+  progressPct: number;
+  requirementText: string;
+  statusText: string;
 }
 
-export function updateNovelCharacterProfile(
-  db: NovelDatabaseState,
+export function getCharacterUnlockRequirement(
   characterId: CharacterId,
-  patch: Partial<
-    Omit<NovelCharacterProfile, 'character_id' | 'images'>
-  >
-): NovelDatabaseState {
-  const existing = db.characters[characterId];
-  if (!existing) return db;
-
-  const updated: NovelCharacterProfile = {
-    ...existing,
-    ...patch,
-    character_id: characterId,
-    age: Math.max(20, Number(patch.age ?? existing.age) || existing.age),
-  };
-
-  const nextDb: NovelDatabaseState = {
-    ...db,
-    characters: {
-      ...db.characters,
-      [characterId]: updated,
-    },
-  };
-  saveNovelDatabase(nextDb);
-  return nextDb;
+  config?: GameConfig
+): number {
+  const char = GODDESS_MAP[characterId];
+  if (!char) return 0;
+  return config?.characterUnlockOverrides?.[characterId] ?? char.unlockPoints;
 }
 
-export function resetNovelDatabaseToDefault(): NovelDatabaseState {
-  const fresh = buildDefaultDatabase();
-  saveNovelDatabase(fresh);
-  return fresh;
+export function isNovelCharacterUnlocked(
+  characterId: CharacterId,
+  profile: PlayerProfile,
+  config?: GameConfig
+): boolean {
+  const overridePts = config?.characterUnlockOverrides?.[characterId];
+  return isCharacterEffectivelyUnlocked(characterId, profile, overridePts);
 }
 
 /**
- * Calls server-side Gemini API (/api/novel/generate) to write/expand a 1,200–1,800 word
- * completely unique adult Thai romance chapter while guaranteeing uniqueness against existing titles/locations.
+ * Evaluates whether a character's image slot (1..7) is unlocked based on
+ * character unlock + gameplay milestone conditions.
  */
-export async function generateNovelChapterWithAI(params: {
-  db: NovelDatabaseState;
-  characterId: CharacterId;
-  articleNumber: number;
-}): Promise<{
-  ok: true;
-  title: string;
-  location: string;
-  summary: string;
-  content: string;
-} | {
-  ok: false;
-  error: string;
-}> {
-  const { db, characterId, articleNumber } = params;
-  const char = db.characters[characterId];
-  const currentArt = db.articles[`${characterId}_ch${articleNumber}`];
-  if (!char || !currentArt) {
-    return { ok: false, error: 'ไม่พบข้อมูลตัวละครหรือบทนิยายที่ต้องการสร้าง' };
+export function evaluateNovelImageUnlock(
+  characterId: CharacterId,
+  slotIndex: number,
+  profile: PlayerProfile,
+  config?: GameConfig
+): NovelUnlockStatus {
+  const charUnlocked = isNovelCharacterUnlocked(characterId, profile, config);
+  const reqCharPts = getCharacterUnlockRequirement(characterId, config);
+  const pose = GODDESS_POSE_CATALOG[Math.max(0, Math.min(GODDESS_POSE_CATALOG.length - 1, slotIndex - 1))];
+
+  if (!charUnlocked) {
+    const pct = reqCharPts > 0 ? Math.min(99, Math.round((profile.totalPoints / reqCharPts) * 100)) : 0;
+    return {
+      unlocked: false,
+      progressPct: pct,
+      requirementText: `ปลดล็อกตัวละครที่ ${reqCharPts.toLocaleString()} แต้มก่อน`,
+      statusText: `${profile.totalPoints.toLocaleString()}/${reqCharPts.toLocaleString()} แต้ม`,
+    };
   }
 
-  const otherArticles = Object.values(db.articles).filter(
-    (a) => a.article_id !== currentArt.article_id
-  );
-  const existingTitles = otherArticles.map((a) => a.title);
-  const existingLocations = Array.from(new Set(otherArticles.map((a) => a.location)));
+  const poseStatus = evaluatePoseUnlock(pose, true, profile);
+  return {
+    unlocked: poseStatus.unlocked,
+    progressPct: poseStatus.progressPct,
+    requirementText: pose.requirementText,
+    statusText: poseStatus.statusText,
+  };
+}
 
-  const prevArticle =
-    articleNumber > 1 ? db.articles[`${characterId}_ch${articleNumber - 1}`] : null;
-  const characterProfileSummary = [
-    `อาชีพ: ${char.occupation}`,
-    `ประวัติ: ${char.background}`,
-    `รูปลักษณ์: ${char.appearance}`,
-    `บุคลิกภายนอก: ${char.outer_personality}`,
-    `บุคลิกภายใน: ${char.inner_personality}`,
-    `นิสัยเฉพาะตัว: ${char.unique_habits}`,
-    `ชอบและไม่ชอบ: ${char.likes_dislikes}`,
-    `วิธีพูด: ${char.speech_style}`,
-    `คำพูดติดปาก: ${char.catchphrase}`,
-    `จุดอ่อนทางอารมณ์: ${char.emotional_vulnerability}`,
-    `วิธีแสดงความรัก: ${char.love_expression}`,
-    `การตอบสนองเมื่อถูกจีบ: ${char.flirt_response}`,
-  ].join('\n');
+/**
+ * Evaluates whether a character's chapter/article (1..7) is unlocked based on
+ * character unlock + gameplay milestone conditions.
+ */
+export function evaluateNovelChapterUnlock(
+  characterId: CharacterId,
+  articleNumber: number,
+  profile: PlayerProfile,
+  config?: GameConfig
+): NovelUnlockStatus {
+  return evaluateNovelImageUnlock(characterId, articleNumber, profile, config);
+}
 
-  try {
-    const res = await fetch('/api/novel/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        characterName: char.name,
-        characterAge: char.age,
-        characterProfileSummary,
-        articleNumber,
-        categoryThai: currentArt.category,
-        suggestedTitle: currentArt.title,
-        location: currentArt.location,
-        plotGuide: currentArt.summary,
-        previousChapterSummary: prevArticle?.summary || '',
-        avoidTitles: existingTitles.slice(0, 25),
-        avoidLocations: existingLocations.slice(0, 20),
-      }),
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data?.ok || !data?.content) {
-      return {
-        ok: false,
-        error: data?.error || 'ไม่สามารถเชื่อมต่อระบบสร้างนิยายได้ในขณะนี้',
-      };
+export function countUnlockedNovelImages(
+  characterId: CharacterId,
+  profile: PlayerProfile,
+  config?: GameConfig
+): number {
+  let count = 0;
+  for (let slot = 1; slot <= 7; slot++) {
+    if (evaluateNovelImageUnlock(characterId, slot, profile, config).unlocked) {
+      count += 1;
     }
-
-    return {
-      ok: true,
-      title: String(data.title || currentArt.title),
-      location: String(data.location || currentArt.location),
-      summary: String(data.summary || currentArt.summary),
-      content: String(data.content),
-    };
-  } catch {
-    return {
-      ok: false,
-      error: 'การเชื่อมต่อกับเซิร์ฟเวอร์สร้างนิยายขัดข้อง กรุณาลองใหม่อีกครั้ง',
-    };
   }
+  return count;
+}
+
+export function countUnlockedNovelChapters(
+  characterId: CharacterId,
+  profile: PlayerProfile,
+  config?: GameConfig
+): number {
+  let count = 0;
+  for (let ch = 1; ch <= 7; ch++) {
+    if (evaluateNovelChapterUnlock(characterId, ch, profile, config).unlocked) {
+      count += 1;
+    }
+  }
+  return count;
 }

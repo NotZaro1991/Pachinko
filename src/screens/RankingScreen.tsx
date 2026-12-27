@@ -24,7 +24,7 @@ export function RankingScreen({
     filterChar === 'all' ? entries : entries.filter((e) => e.characterId === filterChar);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-medium tracking-widest text-pink-300/80">
@@ -37,7 +37,7 @@ export function RankingScreen({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 text-xs font-semibold text-pink-100 hover:bg-pink-500/20 disabled:opacity-50 whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 text-xs font-semibold text-pink-100 transition-transform hover:bg-pink-500/20 active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           รีเฟรชอันดับ
@@ -45,14 +45,14 @@ export function RankingScreen({
       </div>
 
       {/* Character Filter Bar */}
-      <div className="mt-5 flex flex-wrap items-center gap-1 rounded-xl border border-pink-400/20 bg-[#0d0718] p-1">
+      <div className="mt-5 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-pink-400/20 bg-[#0d0718] p-1.5 sm:flex-wrap">
         <button
           type="button"
           onClick={() => setFilterChar('all')}
-          className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[44px] cursor-pointer touch-manipulation rounded-lg px-3.5 py-2 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
             filterChar === 'all'
               ? 'bg-gradient-to-r from-pink-500 to-purple-500 text-white'
-              : 'text-zinc-400 hover:text-white'
+              : 'text-zinc-300 hover:text-white'
           }`}
         >
           เทพธิดาทั้งหมด
@@ -62,10 +62,10 @@ export function RankingScreen({
             key={g.id}
             type="button"
             onClick={() => setFilterChar(g.id)}
-            className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] cursor-pointer touch-manipulation rounded-lg px-3.5 py-2 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
               filterChar === g.id
                 ? 'bg-gradient-to-r from-pink-500 to-purple-500 text-white'
-                : 'text-zinc-400 hover:text-white'
+                : 'text-zinc-300 hover:text-white'
             }`}
           >
             {g.name}

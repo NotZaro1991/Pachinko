@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Images, Lock, Volume2 } from 'lucide-react';
 import { GoddessAlbumModal } from '../components/GoddessAlbumModal';
 import {
@@ -14,11 +14,29 @@ import type { GoddessCharacter, PlayerProfile } from '../types/game';
 interface GalleryScreenProps {
   profile: PlayerProfile;
   onPlayVoice: (character: GoddessCharacter, line: string) => void;
+  onRegisterBackInterceptor?: (fn: (() => boolean) | null) => void;
 }
 
-export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
+export function GalleryScreen({
+  profile,
+  onPlayVoice,
+  onRegisterBackInterceptor,
+}: GalleryScreenProps) {
   const [tab, setTab] = useState<'goddesses' | 'collectibles'>('goddesses');
   const [albumCharacter, setAlbumCharacter] = useState<GoddessCharacter | null>(null);
+
+  useEffect(() => {
+    if (!onRegisterBackInterceptor) return;
+    if (albumCharacter !== null) {
+      onRegisterBackInterceptor(() => {
+        setAlbumCharacter(null);
+        return true;
+      });
+    } else {
+      onRegisterBackInterceptor(null);
+    }
+    return () => onRegisterBackInterceptor(null);
+  }, [albumCharacter, onRegisterBackInterceptor]);
 
   const unlockedCharCount = FIVE_GODDESSES.filter((g) =>
     isCharacterEffectivelyUnlocked(g.id, profile)
@@ -30,7 +48,7 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
   );
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-semibold tracking-wider text-pink-300">
@@ -44,7 +62,7 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
           <button
             type="button"
             onClick={() => setTab('goddesses')}
-            className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] cursor-pointer touch-manipulation rounded-lg px-4 py-2 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
               tab === 'goddesses'
                 ? 'bg-white text-zinc-950'
                 : 'text-zinc-400 hover:text-white'
@@ -55,7 +73,7 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
           <button
             type="button"
             onClick={() => setTab('collectibles')}
-            className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] cursor-pointer touch-manipulation rounded-lg px-4 py-2 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
               tab === 'collectibles'
                 ? 'bg-white text-zinc-950'
                 : 'text-zinc-400 hover:text-white'
@@ -114,7 +132,7 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
                     <button
                       type="button"
                       onClick={() => setAlbumCharacter(g)}
-                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-zinc-950 transition-transform active:scale-95 whitespace-nowrap"
+                      className="inline-flex min-h-[44px] flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-zinc-950 transition-transform active:scale-95 whitespace-nowrap"
                       style={{
                         background: `linear-gradient(135deg, ${g.primaryColor}, ${g.secondaryColor})`,
                       }}
@@ -125,7 +143,7 @@ export function GalleryScreen({ profile, onPlayVoice }: GalleryScreenProps) {
                     <button
                       type="button"
                       onClick={() => onPlayVoice(g, g.dialogues.fever)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 whitespace-nowrap"
+                      className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3.5 py-2 text-xs font-medium text-zinc-200 transition-transform hover:bg-white/10 active:scale-95 whitespace-nowrap"
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                       เสียง

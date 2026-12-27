@@ -234,7 +234,7 @@ export function FeverStageScreen({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-3 pb-14 pt-4 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1440px] px-3 pb-[calc(3.5rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6 lg:px-8">
       {/* ================================================================
           SOLID 2.5D FEVER MODE TOP ARCADE HEADER BANNER
          ================================================================ */}
@@ -557,7 +557,7 @@ export function FeverStageScreen({
                 type="button"
                 aria-label="ปิดการแจ้งเตือน"
                 onClick={zone.clearError}
-                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-rose-400 text-rose-200 hover:bg-rose-900"
+                className="flex h-11 w-11 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-lg border border-rose-400 text-rose-200 hover:bg-rose-900 active:scale-95"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -649,7 +649,7 @@ export function FeverStageScreen({
                     <button
                       type="button"
                       onClick={() => handleSelectGame(game.id)}
-                      className="mt-4 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-black text-zinc-950 transition-transform active:translate-y-0.5"
+                      className="mt-4 flex min-h-[48px] w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-black text-zinc-950 transition-transform active:translate-y-0.5 active:scale-95"
                       style={{
                         background: `linear-gradient(180deg, ${game.accentColor} 0%, ${game.secondaryColor} 100%)`,
                         borderColor: '#ffffff',
@@ -705,7 +705,7 @@ export function FeverStageScreen({
                   type="button"
                   disabled={zone.submitting}
                   onClick={handleReturnToLobby}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold text-cyan-100 transition-colors hover:text-white disabled:opacity-50"
+                  className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold text-cyan-100 transition-all hover:text-white active:scale-95 disabled:opacity-50"
                   style={{
                     backgroundColor: '#090d22',
                     borderColor: '#38bdf8',

@@ -6,7 +6,6 @@ interface CabinetTitlePlaqueProps {
   neonPalette: NeonPaletteDef;
   characterName: string;
   cabinetName: string;
-  lowLightMode?: boolean;
   onClick?: () => void;
 }
 
@@ -15,12 +14,10 @@ export function CabinetTitlePlaque({
   neonPalette,
   characterName,
   cabinetName,
-  lowLightMode = false,
   onClick,
 }: CabinetTitlePlaqueProps) {
-  const animClass = lowLightMode
-    ? ''
-    : titleDef.animationStyle === 'flicker'
+  const animClass =
+    titleDef.animationStyle === 'flicker'
       ? 'animate-neon-flicker'
       : titleDef.animationStyle === 'pulse'
         ? 'animate-neon-pulse'
@@ -48,9 +45,7 @@ export function CabinetTitlePlaque({
         title="คลิกเพื่อเปลี่ยนป้ายฉายาทั้ง 30 แบบ"
         className="group block w-full cursor-pointer transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99]"
         style={{
-          filter: lowLightMode
-            ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.75))'
-            : `drop-shadow(0 0 14px ${titleDef.glowColor.replace(/0\.\d+\)/, '0.45)')}) drop-shadow(0 6px 14px rgba(0,0,0,0.85))`,
+          filter: `drop-shadow(0 0 14px ${titleDef.glowColor.replace(/0\.\d+\)/, '0.45)')}) drop-shadow(0 6px 14px rgba(0,0,0,0.85))`,
         }}
       >
         {/* Outer Chamfered Royal-Gold & Neon Frame */}
@@ -63,15 +58,13 @@ export function CabinetTitlePlaque({
           {/* Inner Recessed Velvet Crest Surface */}
           <div className="cabinet-crest-plaque overflow-hidden px-5 py-2.5 sm:px-8 sm:py-3">
             {/* Subtle Moving Light Sheen */}
-            {!lowLightMode && (
-              <div
-                aria-hidden="true"
-                className="animate-neon-sheen pointer-events-none absolute inset-y-0 left-0 w-24 opacity-40"
-                style={{
-                  background: `linear-gradient(90deg, transparent, ${titleDef.primaryColor}66, rgba(255,255,255,0.45), transparent)`,
-                }}
-              />
-            )}
+            <div
+              aria-hidden="true"
+              className="animate-neon-sheen pointer-events-none absolute inset-y-0 left-0 w-24 opacity-40"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${titleDef.primaryColor}66, rgba(255,255,255,0.45), transparent)`,
+              }}
+            />
 
             {/* Ornate Corner Filigree SVG Accents */}
             <svg
@@ -118,9 +111,7 @@ export function CabinetTitlePlaque({
                 WebkitBackgroundClip: 'text',
                 backgroundClip: 'text',
                 color: 'transparent',
-                filter: lowLightMode
-                  ? 'drop-shadow(0 1px 2px rgba(0,0,0,0.95))'
-                  : `drop-shadow(0 0 10px ${titleDef.glowColor}) drop-shadow(0 2px 3px rgba(0,0,0,0.95))`,
+                filter: `drop-shadow(0 0 10px ${titleDef.glowColor}) drop-shadow(0 2px 3px rgba(0,0,0,0.95))`,
               }}
             >
               {titleDef.title}

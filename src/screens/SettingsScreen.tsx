@@ -30,7 +30,7 @@ export function SettingsScreen({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-3xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div>
         <div className="text-xs font-medium tracking-widest text-pink-300/80">
           การปรับแต่งระบบตู้ปาจิงโกะ
@@ -39,8 +39,8 @@ export function SettingsScreen({
       </div>
 
       {/* Audio Mixer */}
-      <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-6 shadow-xl">
-        <div className="flex items-center justify-between gap-4">
+      <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-5 shadow-xl sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-white">มิกเซอร์เสียงและเสียงพากย์</h2>
             <p className="mt-0.5 text-xs text-zinc-400">
@@ -50,7 +50,7 @@ export function SettingsScreen({
           <button
             type="button"
             onClick={() => update({ muted: !settings.muted })}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 text-xs font-semibold text-pink-100 hover:bg-pink-500/20 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 text-xs font-semibold text-pink-100 transition-transform hover:bg-pink-500/20 active:scale-95 whitespace-nowrap shrink-0"
           >
             {settings.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             {settings.muted ? 'เปิดเสียงทั้งหมด' : 'ปิดเสียงทั้งหมด'}
@@ -143,28 +143,28 @@ export function SettingsScreen({
           <button
             type="button"
             onClick={onTestSfx}
-            className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+            className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 transition-transform hover:bg-white/10 active:scale-95"
           >
             ทดสอบเสียงเข้าช่องคะแนน
           </button>
           <button
             type="button"
             onClick={onTestFeverAudio}
-            className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+            className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 transition-transform hover:bg-white/10 active:scale-95"
           >
             ทดสอบแตรโหมดฟีเวอร์
           </button>
           <button
             type="button"
             onClick={onTestVoice}
-            className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+            className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 transition-transform hover:bg-white/10 active:scale-95"
           >
             ทดสอบเสียง {character.name}
           </button>
           <button
             type="button"
             onClick={onTestSuperFeverCelebration}
-            className="min-h-[40px] cursor-pointer rounded-xl border border-amber-300/70 bg-amber-400/20 px-4 text-xs font-extrabold text-amber-200 hover:bg-amber-400/30 whitespace-nowrap"
+            className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl border border-amber-300/70 bg-amber-400/20 px-4 text-xs font-extrabold text-amber-200 transition-transform hover:bg-amber-400/30 active:scale-95 whitespace-nowrap"
           >
             ทดสอบฉลองซูเปอร์ฟีเวอร์สูงสุด
           </button>
@@ -207,7 +207,7 @@ export function SettingsScreen({
                   key={wid}
                   type="button"
                   onClick={() => onSelectWorld(wid)}
-                  className={`min-h-[38px] cursor-pointer rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] cursor-pointer touch-manipulation rounded-xl border px-3.5 text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
                     activeWorld === wid
                       ? 'border-pink-400 bg-gradient-to-r from-pink-500 to-purple-500 text-white'
                       : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10'
@@ -219,7 +219,7 @@ export function SettingsScreen({
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-white/10 pt-4">
+          <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
             <div>
               <div className="text-sm font-medium text-zinc-200">โหมดลดการเคลื่อนไหว</div>
               <div className="text-xs text-zinc-400">
@@ -230,16 +230,21 @@ export function SettingsScreen({
               type="button"
               role="switch"
               aria-checked={settings.reducedMotion}
+              aria-label="สลับโหมดลดการเคลื่อนไหว"
               onClick={() => update({ reducedMotion: !settings.reducedMotion })}
-              className={`h-7 w-12 cursor-pointer rounded-full transition-colors ${
-                settings.reducedMotion ? 'bg-pink-500' : 'bg-zinc-700'
-              }`}
+              className="flex min-h-[44px] min-w-[52px] shrink-0 cursor-pointer touch-manipulation items-center justify-center"
             >
               <span
-                className={`block h-5 w-5 rounded-full bg-white transition-transform ${
-                  settings.reducedMotion ? 'translate-x-6' : 'translate-x-1'
+                className={`flex h-7 w-12 items-center rounded-full transition-colors ${
+                  settings.reducedMotion ? 'bg-pink-500' : 'bg-zinc-700'
                 }`}
-              />
+              >
+                <span
+                  className={`block h-5 w-5 rounded-full bg-white transition-transform ${
+                    settings.reducedMotion ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </span>
             </button>
           </div>
         </div>

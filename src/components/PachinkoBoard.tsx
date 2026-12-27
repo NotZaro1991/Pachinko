@@ -6,7 +6,6 @@ import { CabinetTitlePlaque } from './CabinetTitlePlaque';
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
-  LCD_STAGE_RECT,
   PachinkoEngine,
 } from '../game/PachinkoEngine';
 import type { GameMode, GateType, GoddessCharacter } from '../types/game';
@@ -45,7 +44,6 @@ interface PachinkoBoardProps {
   bonusExpired: boolean;
   bonusTimeFormatted: string;
   bonusCharges: number;
-  lowLightMode?: boolean;
   cabinetView?: CabinetViewMode;
   reducedMotion?: boolean;
   reactionTick?: number;
@@ -111,7 +109,6 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
       bonusExpired,
       bonusTimeFormatted,
       bonusCharges,
-      lowLightMode = false,
       cabinetView = 'front',
       reducedMotion = false,
       reactionTick = 0,
@@ -120,7 +117,7 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
       feverGauge,
       paused,
       lightingIntensity,
-      windmillSpeed = 1.5,
+      windmillSpeed = 0,
       onGateScored,
       onPinCollision,
       onWindmillCollision,
@@ -219,7 +216,7 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
       );
       engine.setCabinetSkill(activeSkillId);
       engine.setWindmillSpeedMultiplier(windmillSpeed);
-      engine.setLightingIntensity(lowLightMode ? Math.min(0.45, lightingIntensity) : lightingIntensity);
+      engine.setLightingIntensity(lightingIntensity);
       engine.setReducedMotion(reducedMotion);
       engineRef.current = engine;
       engine.start();
@@ -266,10 +263,8 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
     }, [gameMode, bonusActive]);
 
     useEffect(() => {
-      engineRef.current?.setLightingIntensity(
-        lowLightMode ? Math.min(0.42, lightingIntensity) : lightingIntensity
-      );
-    }, [lightingIntensity, lowLightMode]);
+      engineRef.current?.setLightingIntensity(lightingIntensity);
+    }, [lightingIntensity]);
 
     useEffect(() => {
       engineRef.current?.setWindmillSpeedMultiplier(windmillSpeed);
@@ -298,13 +293,6 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
 
     const cabinetCfg = CABINET_CONFIG_MAP[cabinetId] ?? CABINET_CONFIG_MAP[1];
     const activeInPlayfield = ledgerSnapshot?.activeBallCount ?? 0;
-
-    // Exact center medallion coordinates aligned to the lower half of LCD_STAGE_RECT so the goddess face above is unobstructed!
-    const centerRingLeftPct = ((LCD_STAGE_RECT.x + LCD_STAGE_RECT.width / 2) / BOARD_WIDTH) * 100;
-    const centerRingTopPct = ((LCD_STAGE_RECT.y + LCD_STAGE_RECT.height * 0.62) / BOARD_HEIGHT) * 100;
-
-    const isHighExcitement =
-      gameMode === 'fever' || gameMode === 'super_fever' || bonusActive || combo >= 3;
 
     const internalGoddessSrc =
       gameMode === 'super_fever'
@@ -347,39 +335,38 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
             className="absolute inset-y-8 left-1/2 w-[4px] -translate-x-1/2 rounded-full"
             style={{
               backgroundImage: neonPalette.verticalGradient,
-              boxShadow: lowLightMode ? 'none' : `0 0 10px ${neonPalette.primary}`,
+              boxShadow: `0 0 8px ${neonPalette.primary}`,
             }}
           />
         </div>
 
         {/* 100% SOLID OPAQUE 3D GLOSSY OBSIDIAN & DEEP-PURPLE PACHINKO CABINET HOUSING */}
         <div
-          className="ng-cabinet-solid-shell relative overflow-hidden rounded-t-[30px] rounded-b-none p-[6px] sm:rounded-t-[36px] sm:p-[7px]"
+          className="ng-cabinet-solid-shell relative overflow-hidden rounded-t-[26px] rounded-b-none p-[5px] sm:rounded-t-[34px] sm:p-[7px]"
           style={{
-            boxShadow: lowLightMode
-              ? '0 14px 36px rgba(0,0,0,0.9)'
-              : bonusActive || gameMode === 'super_fever'
-                ? '0 18px 54px rgba(0,0,0,0.92), 0 0 30px rgba(251,191,36,0.28), 0 0 42px rgba(217,70,239,0.24)'
-                : `0 20px 56px rgba(0,0,0,0.92), 0 0 28px ${neonPalette.glowRgba.replace(/0\.\d+\)/, '0.24)')}`,
+            boxShadow:
+              bonusActive || gameMode === 'super_fever'
+                ? '0 16px 46px rgba(0,0,0,0.9), 0 0 22px rgba(251,191,36,0.22), 0 0 32px rgba(217,70,239,0.18)'
+                : `0 18px 48px rgba(0,0,0,0.9), 0 0 20px ${neonPalette.glowRgba.replace(/0\.\d+\)/, '0.18)')}`,
           }}
         >
           {/* Solid Inner Deep-Purple & Obsidian Metallic Chassis */}
-          <div className="relative overflow-hidden rounded-t-[24px] bg-[#0d0718] p-2 sm:rounded-t-[30px] sm:p-2.5">
+          <div className="relative overflow-hidden rounded-t-[21px] bg-[#0d0718] p-2 sm:rounded-t-[28px] sm:p-2.5">
             {/* Soft-Glow Left & Right Vertical Cabinet Edge LEDs (Gentle, Non-Glaring) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-8 left-0.5 w-[3px] rounded-full opacity-80"
+              className="pointer-events-none absolute inset-y-8 left-0.5 w-[3px] rounded-full opacity-75"
               style={{
                 background: 'linear-gradient(180deg, #f472b6, #a855f7, #38bdf8, #f472b6)',
-                boxShadow: lowLightMode ? 'none' : '0 0 10px rgba(217,70,239,0.55)',
+                boxShadow: '0 0 8px rgba(217,70,239,0.42)',
               }}
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-8 right-0.5 w-[3px] rounded-full opacity-80"
+              className="pointer-events-none absolute inset-y-8 right-0.5 w-[3px] rounded-full opacity-75"
               style={{
                 background: 'linear-gradient(180deg, #38bdf8, #d946ef, #f472b6, #38bdf8)',
-                boxShadow: lowLightMode ? 'none' : '0 0 10px rgba(56,189,248,0.5)',
+                boxShadow: '0 0 8px rgba(56,189,248,0.4)',
               }}
             />
 
@@ -389,7 +376,6 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
               neonPalette={neonPalette}
               characterName={character.name}
               cabinetName={cabinetCfg.thaiName}
-              lowLightMode={lowLightMode}
               onClick={onOpenTitlePicker}
             />
 
@@ -515,61 +501,13 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                     {/* Subtle Top Status Ribbon ONLY during Round Settlement */}
                     {(roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING') && (
                       <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
-                        <div className="rounded-lg border border-amber-300/60 bg-[#0c0618]/92 px-3 py-1 text-[11px] font-bold text-amber-200 shadow-lg">
+                        <div className="rounded-lg border border-amber-300/60 bg-[#0c0618]/92 px-3 py-1 text-xs font-bold text-amber-200 shadow-lg">
                           {roundState === 'SCORING'
                             ? 'กำลังตรวจสอบลูกเหล็กและคำนวณคะแนนสุทธิ...'
                             : `รอลูกเหล็กเข้าช่องรับสุดท้าย · เหลือ ${activeInPlayfield} ลูก`}
                         </div>
                       </div>
                     )}
-
-                    {/* Sleek Central 777 / Active Multiplier Crystal Medallion (positioned over lower-center collider so Goddess face above stays 100% unobstructed!) */}
-                    <div
-                      className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2"
-                      style={{
-                        left: `${centerRingLeftPct}%`,
-                        top: `${centerRingTopPct}%`,
-                      }}
-                    >
-                      <div
-                        className="flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 bg-[#140828]/82 shadow-xl backdrop-blur-[2px] sm:h-16 sm:w-16"
-                        style={{
-                          borderColor:
-                            activeMultiplier >= 4
-                              ? '#fbbf24'
-                              : activeMultiplier >= 3
-                                ? '#e879f9'
-                                : activeMultiplier >= 2
-                                  ? '#38bdf8'
-                                  : 'rgba(244,114,182,0.75)',
-                          boxShadow: lowLightMode
-                            ? '0 4px 12px rgba(0,0,0,0.85)'
-                            : isHighExcitement
-                              ? '0 0 18px rgba(244,114,182,0.65), inset 0 0 12px rgba(251,191,36,0.35)'
-                              : '0 0 14px rgba(192,132,252,0.45)',
-                        }}
-                      >
-                        <span
-                          className="font-mono-num text-base font-black leading-none tracking-tight text-white sm:text-lg"
-                          style={{
-                            textShadow: lowLightMode
-                              ? '0 1px 2px #000'
-                              : '0 0 10px rgba(244,114,182,0.85)',
-                          }}
-                        >
-                          {activeMultiplier > 1 ? `×${activeMultiplier}` : `${Math.round(feverGauge)}%`}
-                        </span>
-                        <span className="mt-0.5 text-[8px] font-bold text-pink-200/90">
-                          {bonusActive
-                            ? 'โบนัส'
-                            : gameMode === 'super_fever'
-                              ? 'ซูเปอร์'
-                              : gameMode === 'fever'
-                                ? 'ฟีเวอร์'
-                                : 'เกจฟีเวอร์'}
-                        </span>
-                      </div>
-                    </div>
 
                     {/* Curved Glass Subtle Specular Highlight */}
                     <div
@@ -619,7 +557,7 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                   <div
                     className="font-digital text-2xl font-black tracking-wider text-amber-300 sm:text-3xl"
                     style={{
-                      textShadow: lowLightMode ? '0 1px 2px #000' : '0 0 14px rgba(251,191,36,0.65)',
+                      textShadow: '0 0 10px rgba(251,191,36,0.52)',
                     }}
                   >
                     {bonusTimeFormatted}
@@ -635,15 +573,15 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                         }}
                       />
                     </div>
-                    <span className="font-digital text-xs font-black text-pink-200">
+                    <span className="font-digital text-xs font-black text-cyan-200">
                       {Math.round(feverGauge)}%
                     </span>
                   </div>
                 )}
-                <div className="mt-0.5 text-[10px] text-zinc-400">
+                <div className="mt-1 text-[11px] leading-snug text-zinc-300/90">
                   {bonusActive
                     ? 'ตัวคูณคะแนนปรับอัตโนมัติตามระดับคอมโบและโหมดพิเศษ'
-                    : `เมื่อครบ 100% จะหยุดลูกเหล็กชั่วคราวเพื่อเข้าเล่นมินิเกมฟีเวอร์ 1 ครั้ง · อีก ${remainingToNextTarget} เมตรรับโบนัสคูณอัตโนมัติ`}
+                    : `ครบ 100% หยุดลูกเหล็กชั่วคราวเข้าเล่นมินิเกมฟีเวอร์ · อีก ${remainingToNextTarget} เมตรรับตัวคูณอัตโนมัติ`}
                 </div>
               </div>
 

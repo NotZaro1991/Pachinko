@@ -20,7 +20,6 @@ interface RotaryLauncherProps {
   queuedReleaseBalls: number;
   windmillSpeed: number;
   rapidFireActive?: boolean;
-  lowLightMode?: boolean;
   roundState: RoundState;
   disabled: boolean;
   onInsertCoins: (coinCount: number) => void;
@@ -50,7 +49,6 @@ export function RotaryLauncher({
   queuedReleaseBalls,
   windmillSpeed,
   rapidFireActive = false,
-  lowLightMode = false,
   roundState,
   disabled,
   onInsertCoins,
@@ -74,8 +72,17 @@ export function RotaryLauncher({
   const creditPopTimerRef = useRef<number | null>(null);
   const chuteTimerRef = useRef<number | null>(null);
   const launchIntervalRef = useRef<number | null>(null);
+  const activeLaunchPointerIdRef = useRef<number | null>(null);
+  const activeDialPointerIdRef = useRef<number | null>(null);
   const onLaunchRef = useRef(onLaunch);
   const remainingBallsRef = useRef(remainingBalls);
+  const lastActiveWindmillSpeedRef = useRef<number>(1.05);
+
+  useEffect(() => {
+    if (windmillSpeed > 0) {
+      lastActiveWindmillSpeedRef.current = windmillSpeed;
+    }
+  }, [windmillSpeed]);
 
   useEffect(() => {
     onLaunchRef.current = onLaunch;
@@ -182,23 +189,32 @@ export function RotaryLauncher({
   );
 
   const handleDialPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled) return;
+    if (disabled || activeDialPointerIdRef.current !== null) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    activeDialPointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic events
+    }
     setDragging(true);
     updatePowerFromPointer(e.clientX, e.clientY);
   };
 
   const handleDialPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging) return;
+    if (!dragging || activeDialPointerIdRef.current !== e.pointerId) return;
     updatePowerFromPointer(e.clientX, e.clientY);
   };
 
   const handleDialPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragging) {
+    if (activeDialPointerIdRef.current !== e.pointerId) return;
+    activeDialPointerIdRef.current = null;
+    try {
       e.currentTarget.releasePointerCapture(e.pointerId);
-      setDragging(false);
+    } catch {
+      // ignore
     }
+    setDragging(false);
   };
 
   const triggerInsertCoins = (coinCount: number) => {
@@ -208,12 +224,11 @@ export function RotaryLauncher({
     if (now < coinLockUntilRef.current) return;
     coinLockUntilRef.current = now + 260;
 
-    const addedBalls = coinCount * BALLS_PER_COIN;
     onInsertCoins(coinCount);
     setCoinAnimKey((k) => k + 1);
     setCoinAnimating(true);
     setChuteDispensing(true);
-    setCreditPopText(`+${coinCount} เหรียญ → +${addedBalls} ลูก`);
+    setCreditPopText(`+${coinCount} เหรียญ`);
 
     if (coinTimerRef.current !== null) window.clearTimeout(coinTimerRef.current);
     if (creditPopTimerRef.current !== null) window.clearTimeout(creditPopTimerRef.current);
@@ -264,7 +279,6 @@ export function RotaryLauncher({
                     color={remainingBalls > 0 ? 'cyan' : 'rose'}
                     size="md"
                     minDigits={4}
-                    lowLightMode={lowLightMode}
                   />
 
                   {/* Visual Gleaming Chrome Steel Balls sitting inside Upper Tray */}
@@ -283,7 +297,7 @@ export function RotaryLauncher({
                       ))
                     ) : (
                       <span className="text-[10px] font-semibold text-amber-300/95">
-                        ถาดว่าง — หยอด 1 เหรียญ (+10 ลูก)
+                        ถาดว่าง — กรุณาหยอดเหรียญ
                       </span>
                     )}
                   </div>
@@ -304,9 +318,8 @@ export function RotaryLauncher({
                 style={{
                   background:
                     'linear-gradient(90deg, rgba(56,189,248,0.2), #38bdf8, #e0f2fe, #818cf8, rgba(129,140,248,0.15))',
-                  boxShadow: lowLightMode
-                    ? 'none'
-                    : '0 0 12px rgba(56,189,248,0.72), 0 0 20px rgba(129,140,248,0.4)',
+                  boxShadow:
+                    '0 0 12px rgba(56,189,248,0.72), 0 0 20px rgba(129,140,248,0.4)',
                 }}
               />
             </div>
@@ -319,14 +332,32 @@ export function RotaryLauncher({
                     type="button"
                     disabled={launchDisabled}
                     onPointerDown={(e) => {
+                      if (launchDisabled || activeLaunchPointerIdRef.current !== null) return;
                       e.preventDefault();
+                      activeLaunchPointerIdRef.current = e.pointerId;
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // ignore synthetic events
+                      }
                       setHoldingLaunch(true);
                     }}
-                    onPointerUp={() => setHoldingLaunch(false)}
-                    onPointerLeave={() => setHoldingLaunch(false)}
-                    onPointerCancel={() => setHoldingLaunch(false)}
+                    onPointerUp={(e) => {
+                      if (activeLaunchPointerIdRef.current !== e.pointerId) return;
+                      activeLaunchPointerIdRef.current = null;
+                      setHoldingLaunch(false);
+                    }}
+                    onPointerCancel={(e) => {
+                      if (activeLaunchPointerIdRef.current !== e.pointerId) return;
+                      activeLaunchPointerIdRef.current = null;
+                      setHoldingLaunch(false);
+                    }}
+                    onLostPointerCapture={() => {
+                      activeLaunchPointerIdRef.current = null;
+                      setHoldingLaunch(false);
+                    }}
                     aria-label="ปุ่มยิงต่อเนื่อง กดค้างเพื่อยิงลูกเหล็ก"
-                    className={`animate-chance-dome relative flex h-26 w-26 cursor-pointer touch-none flex-col items-center justify-center rounded-full border-2 border-white/80 transition-transform duration-100 active:scale-95 disabled:opacity-45 sm:h-26 sm:w-26 ${
+                    className={`animate-chance-dome relative flex h-26 w-26 cursor-pointer touch-none flex-col items-center justify-center rounded-full border-2 border-white/80 transition-transform duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-45 sm:h-26 sm:w-26 ${
                       holdingLaunch ? 'scale-95 brightness-125' : 'hover:scale-[1.03]'
                     }`}
                     style={{
@@ -361,8 +392,7 @@ export function RotaryLauncher({
                     className="animate-chance-dome flex h-26 w-26 cursor-pointer touch-manipulation flex-col items-center justify-center gap-0.5 rounded-full border-2 border-amber-200 bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 text-zinc-950 shadow-xl transition-transform active:scale-95 disabled:opacity-45"
                   >
                     <RotateCcw className="h-5 w-5" />
-                    <span className="text-xs font-black">หยอด 1 เหรียญ</span>
-                    <span className="font-mono-num text-[10px] font-extrabold">+10 ลูก</span>
+                    <span className="text-xs font-black">หยอดเหรียญ</span>
                   </button>
                 )}
               </div>
@@ -468,9 +498,8 @@ export function RotaryLauncher({
                 style={{
                   background:
                     'linear-gradient(90deg, rgba(244,114,182,0.18), #ff2e97, #fbcfe8, #ec4899, rgba(236,72,153,0.18))',
-                  boxShadow: lowLightMode
-                    ? 'none'
-                    : '0 0 12px rgba(255,46,151,0.75), 0 0 22px rgba(236,72,153,0.45)',
+                  boxShadow:
+                    '0 0 12px rgba(255,46,151,0.75), 0 0 22px rgba(236,72,153,0.45)',
                 }}
               />
             </div>
@@ -502,23 +531,16 @@ export function RotaryLauncher({
                       <span className="text-[10px] font-black text-rose-300">· กรุณาหยอดเหรียญ</span>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[11px] font-bold text-emerald-300">
-                    อัตราจริง 1 เหรียญ = 10 ลูกเหล็ก
-                  </div>
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-300">
                     <span>
                       หยอดแล้ว{' '}
                       <strong className="font-mono-num text-amber-300">{coinsInserted}</strong>{' '}
                       เหรียญ
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-num text-zinc-400">
-                      {(coinsInserted * BALLS_PER_COIN).toLocaleString()} ลูก
-                    </span>
                   </div>
                 </div>
 
-                {/* Tactile Physical Coin Slot Button (Tap to Drop 1 Coin = +10 Steel Balls) */}
+                {/* Tactile Physical Coin Slot Button */}
                 <button
                   type="button"
                   disabled={launchDisabled}
@@ -554,30 +576,27 @@ export function RotaryLauncher({
                   <div className="flex flex-col leading-tight">
                     <span className="flex items-center gap-1 text-xs font-black text-zinc-950">
                       <Coins className="h-3.5 w-3.5 shrink-0" />
-                      หยอด 1 เหรียญ
+                      หยอดเหรียญ
                     </span>
-                    <span className="font-mono-num mt-0.5 text-[11px] font-extrabold text-amber-950">
-                      รับ +10 ลูกเหล็ก
+                    <span className="mt-0.5 text-[11px] font-extrabold text-amber-950">
+                      เติมลูกเหล็ก
                     </span>
                   </div>
                 </button>
               </div>
 
-              {/* Quick Multi-Coin Buttons (All Strictly 1 Coin = 10 Balls) */}
-              <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+              {/* Quick Multi-Coin Buttons (>=44px touch height) */}
+              <div className="grid grid-cols-4 gap-2 pt-0.5">
                 {QUICK_COIN_PRESETS.map((coins) => (
                   <button
                     key={coins}
                     type="button"
                     disabled={launchDisabled}
                     onClick={() => triggerInsertCoins(coins)}
-                    className="flex min-h-[40px] cursor-pointer touch-manipulation flex-col items-center justify-center rounded-lg border border-amber-400/35 bg-[#1b1130] px-1.5 py-1 transition-all hover:border-amber-300 hover:bg-amber-500/20 active:scale-95 disabled:opacity-45"
+                    className="flex min-h-[44px] cursor-pointer touch-manipulation items-center justify-center rounded-xl border border-amber-400/35 bg-[#1b1130] px-1.5 py-1 transition-transform hover:border-amber-300 hover:bg-amber-500/20 active:scale-95 disabled:opacity-45"
                   >
-                    <span className="font-mono-num text-[11px] font-extrabold text-amber-200">
-                      +{coins} เหรียญ
-                    </span>
-                    <span className="font-mono-num text-[10px] font-semibold text-emerald-300">
-                      {coins * BALLS_PER_COIN} ลูก
+                    <span className="font-mono-num text-xs font-extrabold text-amber-200">
+                      +{coins}
                     </span>
                   </button>
                 ))}
@@ -588,11 +607,11 @@ export function RotaryLauncher({
             <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-cyan-400/25 bg-[#140c24] p-3 md:col-span-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold text-cyan-200">
+                  <div className="text-xs font-bold text-cyan-200">
                     ปล่อยลูกเหล็กอัตโนมัติ & ใบพัด
                   </div>
-                  <div className="text-[11px] text-zinc-400">
-                    เลือกจำนวนยิงชุดหรือปรับความเร็วใบพัด 6 ตัว
+                  <div className="text-xs text-zinc-300/85">
+                    เลือกจำนวนยิงชุดหรือควบคุมใบพัด 6 ตัว
                   </div>
                 </div>
 
@@ -600,7 +619,7 @@ export function RotaryLauncher({
                   <button
                     type="button"
                     onClick={onStopReleaseBatch}
-                    className="flex min-h-[42px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-rose-400/60 bg-rose-500/25 px-3 py-2 text-xs font-bold text-rose-100 transition-colors hover:bg-rose-500/35 whitespace-nowrap shrink-0"
+                    className="flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-rose-400/60 bg-rose-500/25 px-3.5 py-2 text-xs font-bold text-rose-100 transition-transform hover:bg-rose-500/35 active:scale-95 whitespace-nowrap shrink-0"
                   >
                     <Square className="h-3.5 w-3.5 fill-current" />
                     หยุดปล่อย ({queuedReleaseBalls})
@@ -610,7 +629,7 @@ export function RotaryLauncher({
                     type="button"
                     disabled={launchDisabled || remainingBalls <= 0}
                     onClick={() => onReleaseBatch(releaseCount)}
-                    className="flex min-h-[42px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-3.5 py-2 text-xs font-bold text-zinc-950 shadow-md transition-transform active:scale-95 disabled:opacity-40 whitespace-nowrap shrink-0"
+                    className="flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-4 py-2 text-xs font-extrabold text-zinc-950 shadow-md transition-transform active:scale-95 disabled:opacity-40 whitespace-nowrap shrink-0"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     ปล่อย {Math.min(releaseCount, Math.max(1, remainingBalls))} ลูก
@@ -618,16 +637,16 @@ export function RotaryLauncher({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="grid grid-cols-5 gap-1.5">
                 {RELEASE_PRESETS.map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => onReleaseCountChange(n)}
-                    className={`min-h-[34px] min-w-[36px] cursor-pointer touch-manipulation rounded-lg px-2 py-1 font-mono-num text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] cursor-pointer touch-manipulation rounded-xl px-2 py-1 font-mono-num text-xs font-bold transition-transform active:scale-95 whitespace-nowrap ${
                       releaseCount === n
-                        ? 'bg-cyan-400 text-zinc-950'
-                        : 'bg-white/8 text-zinc-300 hover:bg-white/15'
+                        ? 'bg-cyan-400 text-zinc-950 shadow-sm'
+                        : 'bg-white/10 text-zinc-200 hover:bg-white/18'
                     }`}
                   >
                     {n}
@@ -635,49 +654,86 @@ export function RotaryLauncher({
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
-                <div className="flex items-center gap-1 text-[11px]">
-                  <Fan className="h-3.5 w-3.5 text-pink-300" />
-                  {[
-                    { label: 'เร็ว', val: 1 },
-                    { label: 'เทอร์โบ', val: 1.5 },
-                    { label: 'ไฮเปอร์', val: 2.1 },
-                  ].map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => onWindmillSpeedChange(opt.val)}
-                      className={`min-h-[32px] cursor-pointer touch-manipulation rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                        windmillSpeed === opt.val
-                          ? 'bg-pink-500 text-white'
-                          : 'bg-white/8 text-zinc-300 hover:bg-white/15'
+              <div className="flex flex-col gap-2.5 border-t border-white/10 pt-2.5">
+                {/* Windmill Explicit Controls: เปิด / ปิด / ช้า / ปานกลาง / เร็ว */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 pr-1 text-xs font-bold text-zinc-200">
+                    <Fan
+                      className={`h-4 w-4 shrink-0 ${
+                        windmillSpeed > 0 ? 'animate-spin text-cyan-300' : 'text-zinc-500'
                       }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                    />
+                    ใบพัด:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (windmillSpeed <= 0) {
+                        onWindmillSpeedChange(lastActiveWindmillSpeedRef.current || 1.05);
+                      }
+                    }}
+                    className={`min-h-[44px] flex-1 cursor-pointer touch-manipulation rounded-xl px-2.5 py-1.5 text-xs font-bold transition-transform active:scale-95 whitespace-nowrap ${
+                      windmillSpeed > 0
+                        ? 'bg-emerald-400 text-zinc-950 shadow-sm'
+                        : 'bg-white/10 text-zinc-200 hover:bg-white/16'
+                    }`}
+                  >
+                    เปิด
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onWindmillSpeedChange(0)}
+                    className={`min-h-[44px] flex-1 cursor-pointer touch-manipulation rounded-xl px-2.5 py-1.5 text-xs font-bold transition-transform active:scale-95 whitespace-nowrap ${
+                      windmillSpeed === 0
+                        ? 'border border-rose-400/60 bg-rose-500/25 text-rose-100'
+                        : 'bg-white/10 text-zinc-200 hover:bg-white/16'
+                    }`}
+                  >
+                    ปิด
+                  </button>
+                  {[
+                    { label: 'ช้า', val: 0.55 },
+                    { label: 'ปานกลาง', val: 1.05 },
+                    { label: 'เร็ว', val: 1.8 },
+                  ].map((opt) => {
+                    const isSelected = Math.abs(windmillSpeed - opt.val) < 0.05;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => onWindmillSpeedChange(opt.val)}
+                        className={`min-h-[44px] flex-1 cursor-pointer touch-manipulation rounded-xl px-2.5 py-1.5 text-xs font-bold transition-transform active:scale-95 whitespace-nowrap ${
+                          isSelected
+                            ? 'bg-purple-500 text-white shadow-sm'
+                            : 'bg-white/10 text-zinc-200 hover:bg-white/16'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <button
                   type="button"
                   onClick={onFinishSession}
                   disabled={ballsLaunched === 0 || isSettlingRound}
-                  className={`flex min-h-[36px] cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                  className={`flex min-h-[48px] w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition-transform active:scale-95 disabled:opacity-50 whitespace-nowrap ${
                     isSettlingRound
                       ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
-                      : 'border-white/20 bg-white/8 text-zinc-100 hover:bg-white/15'
+                      : 'border-amber-300/35 bg-white/10 text-zinc-100 hover:bg-white/16'
                   }`}
                 >
                   {isSettlingRound ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
+                      <Loader2 className="h-4 w-4 animate-spin text-cyan-300" />
                       {roundState === 'SCORING'
-                        ? 'กำลังคำนวณ...'
-                        : `รอลูกจบ (${activeBalls})`}
+                        ? 'กำลังคำนวณคะแนนสุทธิ...'
+                        : `รอลูกเหล็กเข้าช่องรับ (${activeBalls})`}
                     </>
                   ) : (
                     <>
-                      <Flag className="h-3.5 w-3.5 text-amber-300" />
+                      <Flag className="h-4 w-4 text-amber-300" />
                       จบเกมและสรุปผล
                     </>
                   )}
