@@ -1,0 +1,6 @@
+{
+  "name": "Japanese Beauty Pachinko — The Five Goddess",
+  "description": "A luxury Japanese anime arcade pachinko game with Matter.js steel-ball physics, manual rotary launch control, five original anime goddesses, dynamic RGB cabinet lighting, Fever modes, and Firebase progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

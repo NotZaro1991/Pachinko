@@ -1,0 +1,370 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Authenticated player arcade profile, unlocked goddesses, collectibles, and lifetime virtual point totals.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "selectedCharacterId": {
+          "type": "string",
+          "enum": ["sakura", "mizuki", "akari", "yuki", "hinata"]
+        },
+        "unlockedCharacters": {
+          "type": "array",
+          "description": "Bounded list (max 5) of unlocked goddess IDs."
+        },
+        "unlockedCollectibles": {
+          "type": "array",
+          "description": "Bounded list (max 20) of unlocked collectible IDs."
+        },
+        "totalPoints": {
+          "type": "number"
+        },
+        "bestScore": {
+          "type": "number"
+        },
+        "sessionsPlayed": {
+          "type": "number"
+        },
+        "totalBallsLaunched": {
+          "type": "number"
+        },
+        "feverCount": {
+          "type": "number"
+        },
+        "superFeverCount": {
+          "type": "number"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["player", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "selectedCharacterId",
+        "unlockedCharacters",
+        "unlockedCollectibles",
+        "totalPoints",
+        "bestScore",
+        "sessionsPlayed",
+        "totalBallsLaunched",
+        "feverCount",
+        "superFeverCount",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Immutable verified pachinko session record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "characterId": {
+          "type": "string",
+          "enum": ["sakura", "mizuki", "akari", "yuki", "hinata"]
+        },
+        "score": {
+          "type": "number"
+        },
+        "ballsLaunched": {
+          "type": "number"
+        },
+        "maxCombo": {
+          "type": "number"
+        },
+        "normalHits": {
+          "type": "number"
+        },
+        "characterHits": {
+          "type": "number"
+        },
+        "bonusHits": {
+          "type": "number"
+        },
+        "feverHits": {
+          "type": "number"
+        },
+        "superHits": {
+          "type": "number"
+        },
+        "feverTriggered": {
+          "type": "boolean"
+        },
+        "superFeverTriggered": {
+          "type": "boolean"
+        },
+        "serverVerified": {
+          "type": "boolean"
+        },
+        "validationHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "characterId",
+        "score",
+        "ballsLaunched",
+        "maxCombo",
+        "normalHits",
+        "characterHits",
+        "bonusHits",
+        "feverHits",
+        "superHits",
+        "feverTriggered",
+        "superFeverTriggered",
+        "serverVerified",
+        "validationHash",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public PII-free verified arcade leaderboard score entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "characterId": {
+          "type": "string",
+          "enum": ["sakura", "mizuki", "akari", "yuki", "hinata"]
+        },
+        "score": {
+          "type": "number"
+        },
+        "maxCombo": {
+          "type": "number"
+        },
+        "ballsLaunched": {
+          "type": "number"
+        },
+        "feverCount": {
+          "type": "number"
+        },
+        "superFeverCount": {
+          "type": "number"
+        },
+        "serverVerified": {
+          "type": "boolean"
+        },
+        "validationHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "characterId",
+        "score",
+        "maxCombo",
+        "ballsLaunched",
+        "feverCount",
+        "superFeverCount",
+        "serverVerified",
+        "validationHash",
+        "isPublic",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "GameConfigDoc": {
+      "title": "GameConfigDoc",
+      "description": "Admin-managed live arcade configuration for gate scores, ball allowance, lighting, and audio defaults.",
+      "type": "object",
+      "properties": {
+        "normalScore": {
+          "type": "number"
+        },
+        "characterScore": {
+          "type": "number"
+        },
+        "bonusScore": {
+          "type": "number"
+        },
+        "feverScore": {
+          "type": "number"
+        },
+        "superScore": {
+          "type": "number"
+        },
+        "startingBalls": {
+          "type": "number"
+        },
+        "feverBonusBalls": {
+          "type": "number"
+        },
+        "superFeverBonusBalls": {
+          "type": "number"
+        },
+        "feverDurationSec": {
+          "type": "number"
+        },
+        "superFeverDurationSec": {
+          "type": "number"
+        },
+        "characterChanceDurationSec": {
+          "type": "number"
+        },
+        "lightingPreset": {
+          "type": "string",
+          "enum": ["arcade_full", "soft_luxury", "minimal"]
+        },
+        "defaultMusicVolume": {
+          "type": "number"
+        },
+        "defaultSfxVolume": {
+          "type": "number"
+        },
+        "defaultVoiceVolume": {
+          "type": "number"
+        },
+        "yukiUnlockPoints": {
+          "type": "number"
+        },
+        "hinataUnlockPoints": {
+          "type": "number"
+        },
+        "sakuraWelcome": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "normalScore",
+        "characterScore",
+        "bonusScore",
+        "feverScore",
+        "superScore",
+        "startingBalls",
+        "feverBonusBalls",
+        "superFeverBonusBalls",
+        "feverDurationSec",
+        "superFeverDurationSec",
+        "characterChanceDurationSec",
+        "lightingPreset",
+        "defaultMusicVolume",
+        "defaultSfxVolume",
+        "defaultVoiceVolume",
+        "yukiUnlockPoints",
+        "hinataUnlockPoints",
+        "sakuraWelcome",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role assignment document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private player arcade progression and profile document owned by userId."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Immutable verified game session history records."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public PII-free verified high score rankings."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/GameConfigDoc" },
+      "description": "Global arcade configuration document (config/game) readable by players and editable only by admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role membership records."
+    }
+  }
+}

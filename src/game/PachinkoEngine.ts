@@ -1,0 +1,2538 @@
+import Matter from 'matter-js';
+import type { CabinetSkillId } from '../data/cabinetCustomization';
+import type { GateType, GoddessCharacter } from '../types/game';
+import { CABINET_CONFIG_MAP } from './cabinets/cabinetConfigs';
+import { MechanicalMovementEngine } from './cabinets/MechanicalMovementEngine';
+import type {
+  BallJourneyRecord,
+  BallJourneyState,
+  CabinetConfiguration,
+  CabinetId,
+  FinalCollectionChannelConfig,
+  RoundLedgerSnapshot,
+} from './cabinets/types';
+
+export const BOARD_WIDTH = 520;
+export const BOARD_HEIGHT = 760;
+
+// Enlarged Central LCD Stage cutout coordinates (physical bezel surrounds this box)
+export const LCD_STAGE_RECT = {
+  x: 178,
+  y: 256,
+  width: 164,
+  height: 168,
+};
+
+interface BallMeta {
+  ballId: number;
+  body: Matter.Body;
+  radius: number;
+  isGolden: boolean;
+  isSplitBonus: boolean;
+  inLaunchChute: boolean;
+  playfieldCollisionReady: boolean;
+  journeyState: BallJourneyState;
+  createdAt: number;
+  anchorTime: number;
+  anchorX: number;
+  anchorY: number;
+  nudgeCount: number;
+  consumed: boolean;
+  scoredGates: Set<string>;
+  trail: Array<{ x: number; y: number }>;
+}
+
+interface PinVisual {
+  body: Matter.Body;
+  x: number;
+  y: number;
+  radius: number;
+  flash: number;
+  gold?: boolean;
+}
+
+interface GateDefinition {
+  id: string;
+  type: GateType;
+  label: string;
+  pointsLabel: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  glow: string;
+  flash: number;
+  sensor: Matter.Body;
+}
+
+interface CollectionChannelRuntime {
+  config: FinalCollectionChannelConfig;
+  sensor: Matter.Body;
+  flash: number;
+  hitCount: number;
+}
+
+interface Particle {
+  active: boolean;
+  kind: 'element' | 'spark';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  alpha: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  rotation: number;
+  vRot: number;
+  shape: GoddessCharacter['particleShape'];
+}
+
+interface ElectricArc {
+  active: boolean;
+  points: Array<{ x: number; y: number }>;
+  color: string;
+  life: number;
+  maxLife: number;
+  width: number;
+}
+
+interface ShockwaveRing {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  lineWidth: number;
+}
+
+interface FloatingScore {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface EngineCallbacks {
+  onGateScored: (payload: {
+    ballId: number;
+    gateType: GateType;
+    gateLabel: string;
+    x: number;
+    y: number;
+  }) => void;
+  onPinCollision: (speed: number) => void;
+  onWindmillCollision?: (speed: number) => void;
+  onMechanicalCollision?: (payload: {
+    mechanismId: string;
+    kind: string;
+    isSpringOrKicker: boolean;
+    intensity: number;
+  }) => void;
+  onElectricArc?: (intensity: number) => void;
+  onBallCollected: (payload?: {
+    ballId: number;
+    channelId: string;
+    channelLabel: string;
+    points: number;
+  }) => void;
+  onActiveBallCountChange: (count: number) => void;
+  onLedgerUpdated?: (snapshot: RoundLedgerSnapshot) => void;
+}
+
+interface WindmillDef {
+  body: Matter.Body;
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  speed: number;
+  flash: number;
+  color: string;
+}
+
+const FIXED_DT = 1000 / 120; // 120Hz sub-stepping prevents tunneling/clipping
+const MAX_ACTIVE_BALLS = 85;
+// Ball radius tuned so EVERY gap across pins, chute, windmills, and gates guarantees smooth passage
+const BALL_RADIUS = 7.4;
+const GOLDEN_GIANT_RADIUS = 8.6;
+const MAX_BALL_SPEED = 18.8;
+
+// Collision bitmasks: balls climbing the narrow 1-way launch chute never wedge against each other,
+// then enable full ball-to-ball physics immediately upon exiting into the open playfield.
+const CAT_STATIC = 0x0001;
+const CAT_CHUTE_BALL = 0x0002;
+const CAT_PLAYFIELD_BALL = 0x0004;
+
+export class PachinkoEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private engine: Matter.Engine;
+  private world: Matter.World;
+  private callbacks: EngineCallbacks;
+
+  private activeCharacter: GoddessCharacter;
+  private activeSkill: CabinetSkillId = 'magnet_pull';
+  private launchCount = 0;
+  private lightingIntensity = 1;
+  private feverLevel: 'normal' | 'character' | 'fever' | 'super_fever' = 'normal';
+  private paused = false;
+  private destroyed = false;
+
+  private rafId: number | null = null;
+  private lastFrameTime = 0;
+  private accumulator = 0;
+  private currentFps = 60;
+  private fpsSamples: number[] = [];
+
+  private nextBallId = 1;
+  private balls: Map<number, BallMeta> = new Map();
+  private bodyIdToBallId: Map<number, number> = new Map();
+  private ballLedger: Map<number, BallJourneyRecord> = new Map();
+  private pendingScoreEvents = 0;
+  private acceptingLaunches = true;
+
+  private cabinetConfig: CabinetConfiguration = CABINET_CONFIG_MAP[1];
+  private mechanicalEngine: MechanicalMovementEngine;
+  private cabinetRailBodies: Matter.Body[] = [];
+  private collectionChannels: CollectionChannelRuntime[] = [];
+  private collectionSensorMap: Map<number, CollectionChannelRuntime> = new Map();
+  private collectionDividerBodies: Matter.Body[] = [];
+
+  private pinBodyMap: Map<number, PinVisual> = new Map();
+  private pins: PinVisual[] = [];
+  private gates: GateDefinition[] = [];
+  private gateBodyMap: Map<number, GateDefinition> = new Map();
+  private windmills: WindmillDef[] = [];
+  private windmillBodyMap: Map<number, WindmillDef> = new Map();
+  private windmillSpeedMultiplier = 1.5;
+  private wallsForRender: Array<Array<{ x: number; y: number }>> = [];
+
+  private particles: Particle[] = [];
+  private particleCursor = 0;
+  private electricArcs: ElectricArc[] = [];
+  private arcCursor = 0;
+  private shockwaves: ShockwaveRing[] = [];
+  private shockwaveCursor = 0;
+  private impactFlashAlpha = 0;
+  private impactFlashColor = '#ffffff';
+  private shakeMag = 0;
+  private reducedMotion = false;
+  private floatingScores: FloatingScore[] = [];
+  private collectedTrayVisual = 0;
+  private timeElapsed = 0;
+  private collisionHandler: ((event: Matter.IEventCollision<Matter.Engine>) => void) | null = null;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    character: GoddessCharacter,
+    callbacks: EngineCallbacks,
+    initialCabinetId: CabinetId = 1
+  ) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Failed to initialize 2D Canvas context for Pachinko board.');
+    }
+    this.ctx = context;
+    this.activeCharacter = character;
+    this.callbacks = callbacks;
+
+    this.engine = Matter.Engine.create({
+      gravity: { x: 0, y: 0.94, scale: 0.001 },
+      positionIterations: 10,
+      velocityIterations: 8,
+    });
+    this.world = this.engine.world;
+    this.mechanicalEngine = new MechanicalMovementEngine(this.world);
+
+    this.initVfxPools();
+    this.buildFixedChassisGeometry();
+    this.loadCabinet(initialCabinetId);
+    this.attachCollisionHandlers();
+    this.resizeCanvas();
+  }
+
+  private initVfxPools(): void {
+    const PARTICLE_POOL_SIZE = 240;
+    this.particles = Array.from({ length: PARTICLE_POOL_SIZE }, () => ({
+      active: false,
+      kind: 'element',
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      size: 3,
+      alpha: 0,
+      color: '#ffffff',
+      life: 0,
+      maxLife: 0.5,
+      rotation: 0,
+      vRot: 0,
+      shape: 'ember',
+    }));
+
+    const ARC_POOL_SIZE = 18;
+    this.electricArcs = Array.from({ length: ARC_POOL_SIZE }, () => ({
+      active: false,
+      points: [],
+      color: '#38bdf8',
+      life: 0,
+      maxLife: 0.22,
+      width: 2,
+    }));
+
+    const SHOCKWAVE_POOL_SIZE = 24;
+    this.shockwaves = Array.from({ length: SHOCKWAVE_POOL_SIZE }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      radius: 4,
+      maxRadius: 48,
+      color: '#ffffff',
+      life: 0,
+      maxLife: 0.42,
+      lineWidth: 2.5,
+    }));
+  }
+
+  public setCharacter(character: GoddessCharacter): void {
+    this.activeCharacter = character;
+  }
+
+  public setCabinetSkill(skillId: CabinetSkillId): void {
+    this.activeSkill = skillId;
+    // Update gravity immediately for Moon Float skill
+    this.engine.gravity.y = skillId === 'moon_float' ? 0.56 : 0.94;
+    // Update pin restitution immediately for Hyper Bounce skill
+    const pinRestitution = skillId === 'hyper_bounce' ? 0.92 : 0.62;
+    for (const pin of this.pins) {
+      pin.body.restitution = pinRestitution;
+    }
+  }
+
+  public setFeverLevel(level: 'normal' | 'character' | 'fever' | 'super_fever'): void {
+    this.feverLevel = level;
+  }
+
+  public setLightingIntensity(intensity: number): void {
+    this.lightingIntensity = Math.min(1.5, Math.max(0.25, intensity));
+  }
+
+  public setWindmillSpeedMultiplier(mult: number): void {
+    this.windmillSpeedMultiplier = Math.min(2.6, Math.max(0.5, mult));
+    this.mechanicalEngine.setSpeedScale(Math.max(0.75, mult * 0.72));
+  }
+
+  public setAcceptingLaunches(accepting: boolean): void {
+    this.acceptingLaunches = accepting;
+  }
+
+  public setSafeParkingMode(park: boolean): void {
+    this.mechanicalEngine.setSafeParkingMode(park);
+    this.emitLedgerSnapshot();
+  }
+
+  public getCabinetConfig(): CabinetConfiguration {
+    return this.cabinetConfig;
+  }
+
+  public getRoundLedgerSnapshot(): RoundLedgerSnapshot {
+    let settledBallCount = 0;
+    let totalRecoveryEvents = 0;
+    let ledgerCollectionScore = 0;
+    const channelCounts: Record<
+      string,
+      { label: string; count: number; points: number; color: string }
+    > = {};
+
+    for (const ch of this.collectionChannels) {
+      channelCounts[ch.config.id] = {
+        label: ch.config.label,
+        count: ch.hitCount,
+        points: ch.config.points,
+        color: ch.config.color,
+      };
+    }
+
+    const ballRecords: BallJourneyRecord[] = [];
+    for (const rec of this.ballLedger.values()) {
+      ballRecords.push(rec);
+      if (rec.state === 'SETTLED') {
+        settledBallCount += 1;
+      }
+      totalRecoveryEvents += rec.recoveryCount;
+      if (rec.destinationType === 'collection_channel') {
+        ledgerCollectionScore += rec.pointsEarned;
+      }
+    }
+
+    const launchedCount = this.ballLedger.size;
+    const activeBallCount = this.balls.size;
+    const allBallsSettled =
+      activeBallCount === 0 &&
+      this.pendingScoreEvents === 0 &&
+      settledBallCount === launchedCount;
+
+    return {
+      cabinetId: this.cabinetConfig.id,
+      cabinetCode: this.cabinetConfig.code,
+      cabinetName: this.cabinetConfig.thaiName,
+      launchedCount,
+      activeBallCount,
+      settledBallCount,
+      pendingScoreEvents: this.pendingScoreEvents,
+      allBallsSettled,
+      mechanismsSafe: this.mechanicalEngine.areMechanismsSafe(),
+      totalRecoveryEvents,
+      ledgerCollectionScore,
+      channelCounts,
+      ballRecords,
+    };
+  }
+
+  private emitLedgerSnapshot(): void {
+    this.callbacks.onLedgerUpdated?.(this.getRoundLedgerSnapshot());
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+    if (reduced) {
+      this.shakeMag = 0;
+    }
+  }
+
+  public triggerJackpotBurst(): void {
+    const cx = 260;
+    const cy = 240;
+    this.spawnShockwave(cx, cy, 130, '#fbbf24', 4);
+    this.spawnShockwave(cx, cy, 96, '#ff2e97', 3);
+    this.spawnParticleBurst(cx, cy, 26, '#fbbf24');
+    this.spawnMetalSparks(cx, cy, 0, -2, 18, '#fef08a');
+    for (let i = 0; i < 4; i++) {
+      const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.4;
+      this.spawnElectricArc(
+        cx,
+        cy,
+        cx + Math.cos(angle) * 115,
+        cy + Math.sin(angle) * 115,
+        i % 2 === 0 ? '#fbbf24' : '#38bdf8',
+        2.6
+      );
+    }
+    this.triggerImpactFlash('#fbbf24', 0.3);
+    this.triggerScreenShake(7.5);
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!paused) {
+      this.lastFrameTime = performance.now();
+    }
+  }
+
+  public getFps(): number {
+    return Math.round(this.currentFps);
+  }
+
+  public getActiveBallCount(): number {
+    return this.balls.size;
+  }
+
+  public spawnFloatingPopup(x: number, y: number, text: string, color: string): void {
+    this.floatingScores.push({
+      x,
+      y,
+      text,
+      color,
+      life: 0,
+      maxLife: 1.05,
+    });
+  }
+
+  public resizeCanvas(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = BOARD_WIDTH * dpr;
+    this.canvas.height = BOARD_HEIGHT * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private addWallSegment(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    thickness = 14,
+    restitution = 0.45,
+    render = true
+  ): Matter.Body {
+    const cx = (x1 + x2) / 2;
+    const cy = (y1 + y2) / 2;
+    const length = Math.hypot(x2 - x1, y2 - y1) + 2.5;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const body = Matter.Bodies.rectangle(cx, cy, length, thickness, {
+      isStatic: true,
+      angle,
+      restitution,
+      friction: 0.01,
+      frictionStatic: 0.015,
+      label: 'wall',
+    });
+    Matter.Composite.add(this.world, body);
+    if (render) {
+      this.wallsForRender.push([
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+      ]);
+    }
+    return body;
+  }
+
+  private pointToSegmentDistance(
+    px: number,
+    py: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number
+  ): number {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 0.001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  /**
+   * Automatic spatial clearance guard:
+   * Ensures EVERY gap between pins, walls, LCD bezel, windmills, moving mechanisms,
+   * static cabinet rails, collection channels, and gates is >= 25px clear
+   * so both normal (14.8px) and golden giant (17.2px) steel balls always pass freely!
+   */
+  private hasGuaranteedBallClearance(x: number, y: number, pinRadius: number): boolean {
+    const minPinCenterDist = 37; // edge-to-edge gap >= 28px!
+    for (const existing of this.pins) {
+      if (Math.hypot(x - existing.x, y - existing.y) < minPinCenterDist) {
+        return false;
+      }
+    }
+
+    // Keep clear of left chute divider (inner face ~62), right outer wall (~489), & bottom collection bays
+    if (x < 86 || x > 464 || y > 688) return false;
+
+    // Keep clear of upper dome inner arc (radius 236 - half wall 9 = 227 -> keep center <= 200)
+    if (y < 248) {
+      const distFromDomeCenter = Math.hypot(x - 260, y - 248);
+      if (distFromDomeCenter > 201) return false;
+    }
+
+    // Keep clear of LCD stage bezel (with peaked roof & underside)
+    const { x: lx, y: ly, width: lw, height: lh } = LCD_STAGE_RECT;
+    if (
+      x > lx - 28 &&
+      x < lx + lw + 28 &&
+      y > ly - 38 &&
+      y < ly + lh + 38
+    ) {
+      return false;
+    }
+
+    // Keep clear of all 6 windmill sweep circles
+    for (const wm of this.windmills) {
+      if (Math.hypot(x - wm.x, y - wm.y) < wm.radius + pinRadius + 25) {
+        return false;
+      }
+    }
+
+    // Keep clear of all 6 scoring gate mouths & cups
+    for (const gate of this.gates) {
+      const dx = Math.abs(x - gate.x);
+      const dy = Math.abs(y - gate.y);
+      if (dx < gate.width / 2 + 24 && dy < gate.height / 2 + 24) {
+        return false;
+      }
+    }
+
+    // Keep clear of every dynamic cabinet mechanism's full sweep envelope
+    if (this.mechanicalEngine.overlapsSweepEnvelope(x, y, pinRadius + 16)) {
+      return false;
+    }
+
+    // Keep clear of cabinet static deflection rails
+    for (const rail of this.cabinetConfig.staticRails) {
+      const dist = this.pointToSegmentDistance(x, y, rail.x1, rail.y1, rail.x2, rail.y2);
+      if (dist < (rail.thickness ?? 8) / 2 + pinRadius + 21) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private addPin(x: number, y: number, radius = 4.4, gold = false): void {
+    if (!this.hasGuaranteedBallClearance(x, y, radius)) {
+      return;
+    }
+    const pinBody = Matter.Bodies.circle(x, y, radius, {
+      isStatic: true,
+      restitution: this.activeSkill === 'hyper_bounce' ? 0.92 : 0.62,
+      friction: 0.012,
+      label: 'pin',
+    });
+    Matter.Composite.add(this.world, pinBody);
+    const visual: PinVisual = { body: pinBody, x, y, radius, flash: 0, gold };
+    this.pins.push(visual);
+    this.pinBodyMap.set(pinBody.id, visual);
+  }
+
+  private addGate(config: {
+    id: string;
+    type: GateType;
+    label: string;
+    pointsLabel: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    color: string;
+    glow: string;
+  }): void {
+    const { x, y, width, height } = config;
+    const sensor = Matter.Bodies.rectangle(x, y + 3, width - 6, height - 2, {
+      isStatic: true,
+      isSensor: true,
+      label: `gate:${config.id}`,
+    });
+
+    // Wide tulip guide walls splayed slightly outward so balls funnel smoothly into every pocket
+    const halfW = width / 2;
+    const leftWall = Matter.Bodies.rectangle(x - halfW - 3, y + 1, 5, height + 8, {
+      isStatic: true,
+      angle: -0.14,
+      restitution: 0.42,
+      friction: 0.015,
+      label: 'gate_cup',
+    });
+    const rightWall = Matter.Bodies.rectangle(x + halfW + 3, y + 1, 5, height + 8, {
+      isStatic: true,
+      angle: 0.14,
+      restitution: 0.42,
+      friction: 0.015,
+      label: 'gate_cup',
+    });
+    const floor = Matter.Bodies.rectangle(x, y + height / 2 + 5, width + 6, 6, {
+      isStatic: true,
+      restitution: 0.2,
+      label: 'gate_cup',
+    });
+
+    Matter.Composite.add(this.world, [sensor, leftWall, rightWall, floor]);
+
+    const def: GateDefinition = {
+      ...config,
+      flash: 0,
+      sensor,
+    };
+    this.gates.push(def);
+    this.gateBodyMap.set(sensor.id, def);
+  }
+
+  private buildFixedChassisGeometry(): void {
+    // 1. Outer Japanese Pachinko Parabolic Dome & Closed Side/Floor Chassis (zero escape!)
+    const cx = 260;
+    const cy = 248;
+    const r = 238;
+    const domeSteps = 28;
+    for (let i = 0; i < domeSteps; i++) {
+      const a1 = Math.PI + (Math.PI * i) / domeSteps;
+      const a2 = Math.PI + (Math.PI * (i + 1)) / domeSteps;
+      this.addWallSegment(
+        cx + Math.cos(a1) * r,
+        cy + Math.sin(a1) * r,
+        cx + Math.cos(a2) * r,
+        cy + Math.sin(a2) * r,
+        16,
+        0.35
+      );
+    }
+
+    // Left outer wall (x = 22, thickness = 14 -> inner right edge = 29)
+    this.addWallSegment(22, 248, 22, 744, 14, 0.35);
+    // Right outer wall (x = 498, thickness = 14 -> inner left edge = 491) — sealed all the way to floor
+    this.addWallSegment(498, 248, 498, 744, 14, 0.42);
+    // Closed airtight bottom chassis floor across the Final Collection Channels (x = 58..498)
+    this.addWallSegment(58, 744, 498, 744, 14, 0.2, false);
+
+    // 2. Inner Launch Lane Divider Rail (x = 58, thickness = 8 -> inner left edge = 54 -> 25px clear lane!)
+    this.addWallSegment(58, 255, 58, 744, 8, 0.25);
+    // Smooth inner curve at chute exit with generous 27px+ clearance from the outer dome
+    const innerCurvePts: Array<[number, number]> = [
+      [58, 255],
+      [63, 222],
+      [75, 194],
+      [94, 170],
+    ];
+    for (let i = 0; i < innerCurvePts.length - 1; i++) {
+      this.addWallSegment(
+        innerCurvePts[i][0],
+        innerCurvePts[i][1],
+        innerCurvePts[i + 1][0],
+        innerCurvePts[i + 1][1],
+        8,
+        0.22
+      );
+    }
+    // Launch plunger base
+    this.addWallSegment(22, 724, 58, 724, 12, 0.2, false);
+
+    // 3. Central LCD Stage Canopy & Side Deflectors
+    const { x: lx, y: ly, width: lw, height: lh } = LCD_STAGE_RECT;
+    this.addWallSegment(lx - 4, ly + 10, lx + lw / 2, ly - 16, 10, 0.52);
+    this.addWallSegment(lx + lw / 2, ly - 16, lx + lw + 4, ly + 10, 10, 0.52);
+    this.addWallSegment(lx - 4, ly + 10, lx - 4, ly + lh, 8, 0.45);
+    this.addWallSegment(lx + lw + 4, ly + 10, lx + lw + 4, ly + lh, 8, 0.45);
+    this.addWallSegment(lx - 4, ly + lh, lx + 28, ly + lh + 16, 8, 0.45);
+    this.addWallSegment(lx + lw + 4, ly + lh, lx + lw - 28, ly + lh + 16, 8, 0.45);
+    this.addWallSegment(lx + 28, ly + lh + 16, lx + lw - 28, ly + lh + 16, 8, 0.45);
+
+    // 4. Multiple Fast-Spinning Motorized Ball-Hitting Windmills (6 High-Speed Blades with wide side gaps)
+    const windmillPositions: Array<{
+      x: number;
+      y: number;
+      radius: number;
+      speed: number;
+      color: string;
+    }> = [
+      { x: 124, y: 264, radius: 22, speed: 0.12, color: '#38bdf8' },
+      { x: 396, y: 264, radius: 22, speed: -0.12, color: '#38bdf8' },
+      { x: 118, y: 344, radius: 20, speed: -0.14, color: '#ff3e9d' },
+      { x: 402, y: 344, radius: 20, speed: 0.14, color: '#c084fc' },
+      { x: 168, y: 482, radius: 19, speed: 0.132, color: '#fbbf24' },
+      { x: 352, y: 482, radius: 19, speed: -0.132, color: '#fbbf24' },
+    ];
+    for (const wm of windmillPositions) {
+      const span = wm.radius * 2;
+      const blade1 = Matter.Bodies.rectangle(wm.x, wm.y, span, 6.5, {
+        restitution: 0.92,
+        friction: 0.01,
+        label: 'windmill',
+      });
+      const blade2 = Matter.Bodies.rectangle(wm.x, wm.y, 6.5, span, {
+        restitution: 0.92,
+        friction: 0.01,
+        label: 'windmill',
+      });
+      const compound = Matter.Body.create({
+        parts: [blade1, blade2],
+        isStatic: true,
+        label: 'windmill',
+      });
+      Matter.Composite.add(this.world, compound);
+      const def: WindmillDef = {
+        body: compound,
+        x: wm.x,
+        y: wm.y,
+        radius: wm.radius,
+        angle: Math.random() * Math.PI,
+        speed: wm.speed,
+        flash: 0,
+        color: wm.color,
+      };
+      this.windmills.push(def);
+      this.windmillBodyMap.set(compound.id, def);
+      this.windmillBodyMap.set(blade1.id, def);
+      this.windmillBodyMap.set(blade2.id, def);
+    }
+
+    // 5. Scoring Gates (6 Classic Illuminated Pachinko Tulips)
+    this.addGate({
+      id: 'super_center',
+      type: 'super',
+      label: 'ซูเปอร์',
+      pointsLabel: '500',
+      x: 260,
+      y: 174,
+      width: 50,
+      height: 22,
+      color: '#fbbf24',
+      glow: 'rgba(251, 191, 36, 0.72)',
+    });
+
+    this.addGate({
+      id: 'character_left',
+      type: 'character',
+      label: 'เทพธิดา',
+      pointsLabel: '50',
+      x: 118,
+      y: 414,
+      width: 52,
+      height: 22,
+      color: '#ff3e9d',
+      glow: 'rgba(255, 62, 157, 0.68)',
+    });
+
+    this.addGate({
+      id: 'bonus_right',
+      type: 'bonus',
+      label: 'โบนัส',
+      pointsLabel: '100',
+      x: 402,
+      y: 414,
+      width: 52,
+      height: 22,
+      color: '#a855f7',
+      glow: 'rgba(168, 85, 247, 0.68)',
+    });
+
+    this.addGate({
+      id: 'fever_center',
+      type: 'fever',
+      label: 'ฟีเวอร์',
+      pointsLabel: '300',
+      x: 260,
+      y: 524,
+      width: 52,
+      height: 22,
+      color: '#38bdf8',
+      glow: 'rgba(56, 189, 248, 0.72)',
+    });
+
+    this.addGate({
+      id: 'normal_left',
+      type: 'normal',
+      label: 'เริ่มต้น',
+      pointsLabel: '10',
+      x: 142,
+      y: 568,
+      width: 56,
+      height: 20,
+      color: '#e4e4e7',
+      glow: 'rgba(228, 228, 231, 0.48)',
+    });
+
+    this.addGate({
+      id: 'normal_right',
+      type: 'normal',
+      label: 'เริ่มต้น',
+      pointsLabel: '10',
+      x: 378,
+      y: 568,
+      width: 56,
+      height: 20,
+      color: '#e4e4e7',
+      glow: 'rgba(228, 228, 231, 0.48)',
+    });
+  }
+
+  private clearDynamicCabinetGeometry(): void {
+    // Remove previous cabinet static rails
+    for (const body of this.cabinetRailBodies) {
+      Matter.Composite.remove(this.world, body);
+    }
+    this.cabinetRailBodies = [];
+
+    // Remove previous pins
+    for (const pin of this.pins) {
+      Matter.Composite.remove(this.world, pin.body);
+    }
+    this.pins = [];
+    this.pinBodyMap.clear();
+
+    // Remove previous bottom collection channels & divider fins
+    for (const ch of this.collectionChannels) {
+      Matter.Composite.remove(this.world, ch.sensor);
+    }
+    this.collectionChannels = [];
+    this.collectionSensorMap.clear();
+
+    for (const div of this.collectionDividerBodies) {
+      Matter.Composite.remove(this.world, div);
+    }
+    this.collectionDividerBodies = [];
+
+    // Remove previous kinematic mechanisms & magnetic loops
+    this.mechanicalEngine.clear();
+  }
+
+  /**
+   * Loads one of the 10 unique mechanical cabinet configurations and locks it for the round.
+   * Only called at game initialization or when starting a brand new round after settlement.
+   */
+  public loadCabinet(cabinetId: CabinetId): void {
+    this.resetBoard();
+    this.clearDynamicCabinetGeometry();
+
+    const cfg = CABINET_CONFIG_MAP[cabinetId] ?? CABINET_CONFIG_MAP[1];
+    this.cabinetConfig = cfg;
+
+    // 1. Build Cabinet-Specific Static Cyber Rails
+    for (const rail of cfg.staticRails) {
+      const cx = (rail.x1 + rail.x2) / 2;
+      const cy = (rail.y1 + rail.y2) / 2;
+      const length = Math.hypot(rail.x2 - rail.x1, rail.y2 - rail.y1) + 2;
+      const angle = Math.atan2(rail.y2 - rail.y1, rail.x2 - rail.x1);
+      const body = Matter.Bodies.rectangle(cx, cy, length, rail.thickness ?? 8, {
+        isStatic: true,
+        angle,
+        restitution: rail.restitution ?? 0.56,
+        friction: 0.012,
+        frictionStatic: 0.015,
+        label: `cabinet_rail:${rail.id}`,
+      });
+      Matter.Composite.add(this.world, body);
+      this.cabinetRailBodies.push(body);
+    }
+
+    // 2. Load Dynamic 120Hz Mechanical Objects & Magnetic Loop Fields
+    this.mechanicalEngine.load(cfg.mechanisms, cfg.magneticFields);
+    this.mechanicalEngine.setSpeedScale(Math.max(0.75, this.windmillSpeedMultiplier * 0.72));
+
+    // 3. Build Bottom Final Collection Channels (Closed Multi-Bay Floor spanning x = 64..492)
+    this.buildCollectionChannels(cfg.collectionChannels);
+
+    // 4. Populate Cabinet Custom Pins + Clearance-Verified Playfield Pin Forest
+    this.populatePlayfieldPins(cfg);
+
+    this.emitLedgerSnapshot();
+  }
+
+  private buildCollectionChannels(channels: FinalCollectionChannelConfig[]): void {
+    for (let i = 0; i < channels.length; i++) {
+      const ch = channels[i];
+      const width = Math.max(20, ch.x2 - ch.x1);
+      const cx = (ch.x1 + ch.x2) / 2;
+      const sensor = Matter.Bodies.rectangle(cx, ch.y, width - 2, 24, {
+        isStatic: true,
+        isSensor: true,
+        label: `collection:${ch.id}`,
+      });
+      Matter.Composite.add(this.world, sensor);
+      const runtime: CollectionChannelRuntime = {
+        config: ch,
+        sensor,
+        flash: 0,
+        hitCount: 0,
+      };
+      this.collectionChannels.push(runtime);
+      this.collectionSensorMap.set(sensor.id, runtime);
+
+      // Add sleek physical divider fin between adjacent collection bays (rounded top prevents ball balance)
+      if (i > 0) {
+        const divX = ch.x1;
+        const finBody = Matter.Bodies.rectangle(divX, ch.y + 4, 5, 30, {
+          isStatic: true,
+          restitution: 0.45,
+          friction: 0.01,
+          label: 'collection_divider',
+        });
+        const finCap = Matter.Bodies.circle(divX, ch.y - 11, 3.2, {
+          isStatic: true,
+          restitution: 0.55,
+          friction: 0.005,
+          label: 'collection_divider',
+        });
+        Matter.Composite.add(this.world, [finBody, finCap]);
+        this.collectionDividerBodies.push(finBody, finCap);
+      }
+    }
+  }
+
+  private populatePlayfieldPins(cfg: CabinetConfiguration): void {
+    // Cabinet-specific signature pins first
+    for (const [px, py, isGold] of cfg.customPins) {
+      this.addPin(px, py, isGold ? 4.6 : 4.3, Boolean(isGold));
+    }
+
+    // Standard Pachinko crown & cascade pins — automatically pruned if overlapping moving mechanisms or rails!
+    const crownRow1 = [138, 180, 220, 260, 300, 340, 382];
+    crownRow1.forEach((px, idx) => {
+      const arcY = 82 + Math.abs(idx - 3) * 10;
+      this.addPin(px, arcY, 4.4, idx === 3);
+    });
+
+    const crownRow2 = [114, 158, 200, 320, 362, 406, 446];
+    crownRow2.forEach((px, idx) => {
+      const arcY = 122 + Math.abs(idx - 3) * 7;
+      this.addPin(px, arcY, 4.4, false);
+    });
+
+    this.addPin(216, 140, 4.6, true);
+    this.addPin(304, 140, 4.6, true);
+
+    const upperPins: Array<[number, number]> = [
+      [104, 178],
+      [148, 176],
+      [188, 188],
+      [94, 218],
+      [138, 216],
+      [184, 226],
+      [332, 188],
+      [372, 176],
+      [416, 178],
+      [452, 214],
+      [336, 226],
+      [382, 216],
+      [426, 218],
+      [458, 256],
+    ];
+    upperPins.forEach(([x, y]) => this.addPin(x, y));
+
+    const wingPins: Array<[number, number]> = [
+      [90, 304],
+      [158, 306],
+      [90, 466],
+      [126, 472],
+      [90, 520],
+      [130, 522],
+      [362, 306],
+      [430, 304],
+      [394, 472],
+      [430, 466],
+      [390, 522],
+      [430, 520],
+      [214, 474],
+      [306, 474],
+    ];
+    wingPins.forEach(([x, y]) => this.addPin(x, y));
+
+    const lowerRows: Array<[number, number]> = [
+      [98, 622],
+      [144, 624],
+      [190, 612],
+      [234, 594],
+      [286, 594],
+      [330, 612],
+      [376, 624],
+      [422, 622],
+      [122, 664],
+      [170, 658],
+      [216, 648],
+      [260, 642],
+      [304, 648],
+      [350, 658],
+      [398, 664],
+    ];
+    lowerRows.forEach(([x, y]) => this.addPin(x, y, 4.3, false));
+  }
+
+  private attachCollisionHandlers(): void {
+    this.collisionHandler = (event: Matter.IEventCollision<Matter.Engine>) => {
+      for (const pair of event.pairs) {
+        const { bodyA, bodyB } = pair;
+        const ballIdA = this.bodyIdToBallId.get(bodyA.id);
+        const ballIdB = this.bodyIdToBallId.get(bodyB.id);
+
+        if (ballIdA === undefined && ballIdB === undefined) continue;
+        const ballId = ballIdA !== undefined ? ballIdA : (ballIdB as number);
+        const other = ballIdA !== undefined ? bodyB : bodyA;
+        const meta = this.balls.get(ballId);
+        if (!meta || meta.consumed) continue;
+        const ledgerRec = this.ballLedger.get(ballId);
+
+        // 1. Dynamic Cabinet Mechanical Components (Sliding Rails, Rotating Gates, Spring Bumpers, Kickers, Platforms, Bridges)
+        const mechObj = this.mechanicalEngine.getMechanismByBody(other);
+        if (mechObj) {
+          const hit = this.mechanicalEngine.handleBallCollision(mechObj, meta.body);
+          meta.journeyState =
+            mechObj.config.kind === 'moving_platform' || mechObj.config.kind === 'moving_bridge'
+              ? 'TRANSFERRING'
+              : 'COLLIDING';
+          if (ledgerRec && ledgerRec.state !== 'SETTLED') {
+            ledgerRec.state = meta.journeyState;
+          }
+
+          Matter.Body.setVelocity(meta.body, {
+            x: meta.body.velocity.x * 0.42 + hit.impulseX,
+            y: meta.body.velocity.y * 0.42 + hit.impulseY,
+          });
+
+          const bx = meta.body.position.x;
+          const by = meta.body.position.y;
+          this.spawnMetalSparks(
+            bx,
+            by,
+            hit.impulseX * 0.55,
+            hit.impulseY * 0.55,
+            hit.isSpringOrKicker ? 10 : 5,
+            hit.sparkColor
+          );
+          if (hit.isSpringOrKicker) {
+            this.spawnShockwave(bx, by, 38, hit.sparkColor, 2.4);
+            this.spawnParticleBurst(bx, by, 8, hit.sparkColor);
+            this.spawnElectricArc(mechObj.x, mechObj.y, bx, by, hit.sparkColor, 2.1);
+            this.triggerScreenShake(2.1);
+          } else if (hit.energyIntensity > 0.72) {
+            this.spawnShockwave(bx, by, 26, hit.sparkColor, 1.8);
+          }
+          this.callbacks.onMechanicalCollision?.({
+            mechanismId: mechObj.config.id,
+            kind: mechObj.config.kind,
+            isSpringOrKicker: hit.isSpringOrKicker,
+            intensity: hit.energyIntensity,
+          });
+          continue;
+        }
+
+        // 2. Fast-spinning windmill blade strike! Impart real tangential kinetic whip
+        const wmDef =
+          this.windmillBodyMap.get(other.id) ??
+          (other.parent ? this.windmillBodyMap.get(other.parent.id) : undefined);
+        if (wmDef) {
+          wmDef.flash = 1;
+          meta.journeyState = 'COLLIDING';
+          if (ledgerRec && ledgerRec.state !== 'SETTLED') ledgerRec.state = 'COLLIDING';
+          const dx = meta.body.position.x - wmDef.x;
+          const dy = meta.body.position.y - wmDef.y;
+          const dist = Math.max(6, Math.hypot(dx, dy));
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const dir = wmDef.speed >= 0 ? 1 : -1;
+          const tx = -ny * dir;
+          const ty = nx * dir;
+          const skillBoost = this.activeSkill === 'lightning_spinners' ? 1.45 : 1;
+          const effectiveSpin = Math.abs(wmDef.speed) * this.windmillSpeedMultiplier * skillBoost;
+          const whipMag = Math.min(13.5, (5.4 + effectiveSpin * 28) * (skillBoost > 1 ? 1.15 : 1));
+          Matter.Body.setVelocity(meta.body, {
+            x: meta.body.velocity.x * 0.35 + tx * whipMag + nx * 2.8,
+            y: meta.body.velocity.y * 0.35 + ty * whipMag + ny * 2.2 - 1.6,
+          });
+          const arcColor = this.activeSkill === 'lightning_spinners' ? '#facc15' : wmDef.color;
+          this.spawnParticleBurst(
+            meta.body.position.x,
+            meta.body.position.y,
+            this.activeSkill === 'lightning_spinners' ? 11 : 7,
+            arcColor
+          );
+          this.spawnMetalSparks(
+            meta.body.position.x,
+            meta.body.position.y,
+            tx * 4.5,
+            ty * 4.5,
+            this.activeSkill === 'lightning_spinners' ? 10 : 6,
+            arcColor
+          );
+          this.spawnElectricArc(
+            wmDef.x,
+            wmDef.y,
+            meta.body.position.x,
+            meta.body.position.y,
+            arcColor,
+            this.activeSkill === 'lightning_spinners' ? 2.6 : 1.9
+          );
+          this.spawnShockwave(meta.body.position.x, meta.body.position.y, 26, arcColor, 1.8);
+          this.triggerScreenShake(this.activeSkill === 'lightning_spinners' ? 2.4 : 1.2);
+          this.callbacks.onWindmillCollision?.(whipMag);
+          this.callbacks.onElectricArc?.(Math.min(1, whipMag / 12));
+          continue;
+        }
+
+        // 3. Pin hit visual flash, directional metallic sparks & sound
+        const pinVis = this.pinBodyMap.get(other.id);
+        if (pinVis) {
+          pinVis.flash = 1;
+          meta.journeyState = 'COLLIDING';
+          if (ledgerRec && ledgerRec.state !== 'SETTLED') ledgerRec.state = 'COLLIDING';
+          const speed = Math.hypot(meta.body.velocity.x, meta.body.velocity.y);
+          if (speed > 1.2) {
+            this.callbacks.onPinCollision(speed);
+          }
+          if (speed > 4.2) {
+            const sparkColor =
+              this.activeSkill === 'hyper_bounce'
+                ? '#34d399'
+                : pinVis.gold || meta.isGolden
+                  ? '#fde047'
+                  : '#e0f2fe';
+            this.spawnMetalSparks(
+              pinVis.x,
+              pinVis.y,
+              -meta.body.velocity.x * 0.45,
+              -meta.body.velocity.y * 0.45,
+              speed > 8 ? 6 : 3,
+              sparkColor
+            );
+          }
+          if (this.activeSkill === 'hyper_bounce' && speed > 2) {
+            this.spawnParticleBurst(pinVis.x, pinVis.y, 4, '#34d399');
+          }
+          continue;
+        }
+
+        // 4. Scoring gate sensor hit (strictly once per ball! COLLECTED -> SETTLED)
+        const gateDef = this.gateBodyMap.get(other.id);
+        if (gateDef) {
+          if (meta.scoredGates.has(gateDef.id) || meta.consumed) continue;
+          meta.scoredGates.add(gateDef.id);
+          meta.consumed = true;
+          meta.journeyState = 'COLLECTED';
+          this.pendingScoreEvents += 1;
+          gateDef.flash = 1;
+
+          const burstColor =
+            gateDef.type === 'character' ? this.activeCharacter.primaryColor : gateDef.color;
+          this.spawnParticleBurst(
+            gateDef.x,
+            gateDef.y,
+            gateDef.type === 'super' ? 28 : gateDef.type === 'fever' ? 22 : 14,
+            burstColor
+          );
+          this.spawnMetalSparks(
+            gateDef.x,
+            gateDef.y,
+            0,
+            -2.5,
+            gateDef.type === 'super' ? 16 : gateDef.type === 'fever' ? 12 : 7,
+            burstColor
+          );
+          this.spawnShockwave(
+            gateDef.x,
+            gateDef.y,
+            gateDef.type === 'super' ? 88 : gateDef.type === 'fever' ? 72 : 44,
+            burstColor,
+            gateDef.type === 'super' || gateDef.type === 'fever' ? 3.2 : 2.2
+          );
+
+          if (gateDef.type === 'super' || gateDef.type === 'fever' || gateDef.type === 'bonus') {
+            this.spawnShockwave(gateDef.x, gateDef.y, 48, '#ffffff', 2);
+            const arcCount = gateDef.type === 'super' ? 4 : gateDef.type === 'fever' ? 3 : 2;
+            for (let a = 0; a < arcCount; a++) {
+              const ang = (Math.PI * 2 * a) / arcCount + Math.random() * 0.5;
+              const len = gateDef.type === 'super' ? 68 : 48;
+              this.spawnElectricArc(
+                gateDef.x,
+                gateDef.y,
+                gateDef.x + Math.cos(ang) * len,
+                gateDef.y + Math.sin(ang) * len,
+                burstColor,
+                2.4
+              );
+            }
+            this.triggerImpactFlash(
+              burstColor,
+              gateDef.type === 'super' ? 0.3 : gateDef.type === 'fever' ? 0.24 : 0.14
+            );
+            this.triggerScreenShake(
+              gateDef.type === 'super' ? 6.5 : gateDef.type === 'fever' ? 4.8 : 2.8
+            );
+            this.callbacks.onElectricArc?.(gateDef.type === 'super' ? 1 : 0.75);
+          } else {
+            this.triggerScreenShake(gateDef.type === 'character' ? 1.8 : 1.0);
+          }
+
+          if (ledgerRec) {
+            ledgerRec.state = 'SETTLED';
+            ledgerRec.settledAt = Date.now();
+            ledgerRec.destinationId = gateDef.id;
+            ledgerRec.destinationLabel = gateDef.label;
+            ledgerRec.destinationType = 'gate';
+          }
+
+          this.callbacks.onGateScored({
+            ballId: meta.ballId,
+            gateType: gateDef.type,
+            gateLabel: gateDef.label,
+            x: gateDef.x,
+            y: gateDef.y,
+          });
+          this.pendingScoreEvents = Math.max(0, this.pendingScoreEvents - 1);
+          continue;
+        }
+
+        // 5. Bottom Final Collection Channel bay (Closed Playfield: COLLECTED -> SETTLED)
+        const channel = this.collectionSensorMap.get(other.id);
+        if (channel) {
+          meta.consumed = true;
+          meta.journeyState = 'COLLECTED';
+          this.pendingScoreEvents += 1;
+          channel.flash = 1;
+          channel.hitCount += 1;
+          this.collectedTrayVisual = Math.min(24, this.collectedTrayVisual + 1);
+
+          const chX = (channel.config.x1 + channel.config.x2) / 2;
+          const chY = channel.config.y - 6;
+          this.spawnParticleBurst(chX, chY, channel.config.points >= 40 ? 12 : 6, channel.config.color);
+          this.spawnShockwave(chX, chY, channel.config.points >= 40 ? 38 : 24, channel.config.color, 2);
+          this.spawnFloatingPopup(
+            chX,
+            chY - 10,
+            channel.config.points > 0
+              ? `${channel.config.label} +${channel.config.points}`
+              : channel.config.label,
+            channel.config.color
+          );
+
+          if (ledgerRec) {
+            ledgerRec.state = 'SETTLED';
+            ledgerRec.settledAt = Date.now();
+            ledgerRec.destinationId = channel.config.id;
+            ledgerRec.destinationLabel = channel.config.label;
+            ledgerRec.destinationType = 'collection_channel';
+            ledgerRec.pointsEarned = channel.config.points;
+          }
+
+          this.callbacks.onBallCollected({
+            ballId: meta.ballId,
+            channelId: channel.config.id,
+            channelLabel: channel.config.label,
+            points: channel.config.points,
+          });
+          this.pendingScoreEvents = Math.max(0, this.pendingScoreEvents - 1);
+        }
+      }
+    };
+    Matter.Events.on(this.engine, 'collisionStart', this.collisionHandler);
+  }
+
+  private spawnBallAt(
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    isSplitBonus = false,
+    inLaunchChute = false
+  ): void {
+    const isGolden = this.activeSkill === 'golden_giant';
+    const radius = isGolden ? GOLDEN_GIANT_RADIUS : BALL_RADIUS;
+
+    const ball = Matter.Bodies.circle(x, y, radius, {
+      restitution: this.activeSkill === 'hyper_bounce' ? 0.68 : 0.56,
+      friction: 0.007,
+      frictionAir: this.activeSkill === 'moon_float' ? 0.0022 : 0.0015,
+      density: isGolden ? 0.0052 : 0.0045,
+      slop: 0.01,
+      label: 'steel_ball',
+      collisionFilter: inLaunchChute
+        ? { category: CAT_CHUTE_BALL, mask: CAT_STATIC }
+        : { category: CAT_PLAYFIELD_BALL, mask: CAT_STATIC | CAT_PLAYFIELD_BALL },
+    });
+
+    const ballId = this.nextBallId++;
+    const now = performance.now();
+    Matter.Composite.add(this.world, ball);
+    Matter.Body.setVelocity(ball, { x: vx, y: vy });
+
+    this.balls.set(ballId, {
+      ballId,
+      body: ball,
+      radius,
+      isGolden,
+      isSplitBonus,
+      inLaunchChute,
+      playfieldCollisionReady: !inLaunchChute,
+      journeyState: 'LAUNCHED',
+      createdAt: now,
+      anchorTime: now,
+      anchorX: ball.position.x,
+      anchorY: ball.position.y,
+      nudgeCount: 0,
+      consumed: false,
+      scoredGates: new Set(),
+      trail: [],
+    });
+    this.ballLedger.set(ballId, {
+      ballId,
+      state: 'LAUNCHED',
+      launchedAt: Date.now(),
+      settledAt: null,
+      destinationId: null,
+      destinationLabel: null,
+      destinationType: null,
+      pointsEarned: 0,
+      recoveryCount: 0,
+      recoveryEvents: [],
+    });
+    this.bodyIdToBallId.set(ball.id, ballId);
+    this.callbacks.onActiveBallCountChange(this.balls.size);
+    this.emitLedgerSnapshot();
+  }
+
+  public launchBall(powerPercent: number): boolean {
+    if (this.paused || this.destroyed || !this.acceptingLaunches) return false;
+    if (this.balls.size >= MAX_ACTIVE_BALLS) return false;
+
+    const spawnX = 41.5;
+    const spawnY = 692;
+    const activeRadius = this.activeSkill === 'golden_giant' ? GOLDEN_GIANT_RADIUS : BALL_RADIUS;
+
+    // Keep clean visual spacing right at the plunger mouth during rapid 15+ ball volleys
+    for (const meta of this.balls.values()) {
+      if (!meta.inLaunchChute || meta.body.position.y < 630) continue;
+      const dy = Math.abs(meta.body.position.y - spawnY);
+      if (dy < activeRadius * 2.55) {
+        return false;
+      }
+    }
+
+    const clampedPower = Math.min(100, Math.max(30, powerPercent));
+    const norm = (clampedPower - 30) / 70; // 0..1
+
+    // Adjust launch speed smoothly for Moon Float low gravity so balls always clear the chute cleanly
+    const gravityScale = this.activeSkill === 'moon_float' ? 0.84 : 1;
+    const launchSpeed = (11.2 + norm * 3.9 + (Math.random() - 0.5) * 0.2) * gravityScale;
+
+    this.spawnBallAt(spawnX, spawnY, (Math.random() - 0.5) * 0.04, -launchSpeed, false, true);
+    this.launchCount += 1;
+
+    // Skill #7: Split Shot — every 3rd launch spawns an extra free bonus ball near the upper crown!
+    if (this.activeSkill === 'split_shot' && this.launchCount % 3 === 0 && this.balls.size < MAX_ACTIVE_BALLS) {
+      const bonusX = 260 + (Math.random() - 0.5) * 56;
+      const bonusY = 106;
+      this.spawnBallAt(bonusX, bonusY, (Math.random() - 0.5) * 2.6, 1.2, true, false);
+      this.spawnParticleBurst(bonusX, bonusY, 10, '#f472b6');
+      this.spawnFloatingPopup(bonusX, bonusY - 12, 'แยกเงา +1', '#f472b6');
+    }
+
+    // Subtle spark at launch plunger
+    this.spawnParticleBurst(spawnX, 702, 5, this.activeCharacter.primaryColor);
+    return true;
+  }
+
+  private triggerScreenShake(amount: number): void {
+    if (this.reducedMotion) return;
+    this.shakeMag = Math.min(8.5, Math.max(this.shakeMag, amount));
+  }
+
+  private triggerImpactFlash(color: string, alpha: number): void {
+    if (this.reducedMotion) return;
+    this.impactFlashColor = color;
+    this.impactFlashAlpha = Math.min(0.36, Math.max(this.impactFlashAlpha, alpha));
+  }
+
+  private acquireParticle(): Particle {
+    const p = this.particles[this.particleCursor];
+    this.particleCursor = (this.particleCursor + 1) % this.particles.length;
+    return p;
+  }
+
+  private spawnParticleBurst(x: number, y: number, count: number, color: string): void {
+    for (let i = 0; i < count; i++) {
+      const p = this.acquireParticle();
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+      const speed = 1.4 + Math.random() * 3.8;
+      p.active = true;
+      p.kind = 'element';
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed - 1.1;
+      p.size = 3 + Math.random() * 4;
+      p.alpha = 1;
+      p.color = color;
+      p.life = 0;
+      p.maxLife = 0.55 + Math.random() * 0.45;
+      p.rotation = Math.random() * Math.PI * 2;
+      p.vRot = (Math.random() - 0.5) * 0.22;
+      p.shape = this.activeCharacter.particleShape;
+    }
+  }
+
+  private spawnMetalSparks(
+    x: number,
+    y: number,
+    baseVx: number,
+    baseVy: number,
+    count: number,
+    color: string
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const p = this.acquireParticle();
+      const spread = (Math.random() - 0.5) * Math.PI * 1.4;
+      const speed = 2.6 + Math.random() * 4.8;
+      p.active = true;
+      p.kind = 'spark';
+      p.x = x;
+      p.y = y;
+      p.vx = baseVx * 0.5 + Math.cos(spread) * speed;
+      p.vy = baseVy * 0.5 + Math.sin(spread) * speed - 0.8;
+      p.size = 1.6 + Math.random() * 1.8;
+      p.alpha = 1;
+      p.color = color;
+      p.life = 0;
+      p.maxLife = 0.18 + Math.random() * 0.18;
+      p.rotation = 0;
+      p.vRot = 0;
+      p.shape = 'ember';
+    }
+  }
+
+  private spawnElectricArc(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string,
+    width = 2
+  ): void {
+    const arc = this.electricArcs[this.arcCursor];
+    this.arcCursor = (this.arcCursor + 1) % this.electricArcs.length;
+    const segments = 6;
+    const pts: Array<{ x: number; y: number }> = [{ x: x1, y: y1 }];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.max(8, Math.hypot(dx, dy));
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const jitter = (Math.random() - 0.5) * Math.min(18, dist * 0.34);
+      pts.push({
+        x: x1 + dx * t + nx * jitter,
+        y: y1 + dy * t + ny * jitter,
+      });
+    }
+    pts.push({ x: x2, y: y2 });
+    arc.active = true;
+    arc.points = pts;
+    arc.color = color;
+    arc.life = 0;
+    arc.maxLife = 0.18 + Math.random() * 0.1;
+    arc.width = width;
+  }
+
+  private spawnShockwave(
+    x: number,
+    y: number,
+    maxRadius: number,
+    color: string,
+    lineWidth = 2.4
+  ): void {
+    const ring = this.shockwaves[this.shockwaveCursor];
+    this.shockwaveCursor = (this.shockwaveCursor + 1) % this.shockwaves.length;
+    ring.active = true;
+    ring.x = x;
+    ring.y = y;
+    ring.radius = 6;
+    ring.maxRadius = maxRadius;
+    ring.color = color;
+    ring.life = 0;
+    ring.maxLife = 0.38;
+    ring.lineWidth = lineWidth;
+  }
+
+  private stepPhysics(now: number): void {
+    // Rotate all 6 motorized windmills rapidly (boosted further by Lightning Spinners & Fever!)
+    const modeBoost =
+      this.feverLevel === 'super_fever' ? 1.38 : this.feverLevel === 'fever' ? 1.2 : 1;
+    const skillWindmillBoost = this.activeSkill === 'lightning_spinners' ? 1.75 : 1;
+    const speedFactor = this.windmillSpeedMultiplier * modeBoost * skillWindmillBoost;
+    for (const wm of this.windmills) {
+      wm.angle += wm.speed * speedFactor;
+      Matter.Body.setAngle(wm.body, wm.angle);
+    }
+
+    // Apply magnetic / lucky-gate field forces BEFORE physics update
+    if (this.activeSkill === 'magnet_pull' || this.activeSkill === 'lucky_gates') {
+      const pullRadius = this.activeSkill === 'magnet_pull' ? 105 : 64;
+      const pullStrength = this.activeSkill === 'magnet_pull' ? 0.00018 : 0.00026;
+      for (const meta of this.balls.values()) {
+        if (meta.consumed) continue;
+        const bx = meta.body.position.x;
+        const by = meta.body.position.y;
+        // Never pull balls inside the left launch chute
+        if (meta.inLaunchChute || bx < 72) continue;
+
+        let nearestGate: GateDefinition | null = null;
+        let minDist = pullRadius;
+        for (const gate of this.gates) {
+          const d = Math.hypot(gate.x - bx, gate.y - by);
+          if (d < minDist && d > 8) {
+            minDist = d;
+            nearestGate = gate;
+          }
+        }
+        if (nearestGate) {
+          const dx = nearestGate.x - bx;
+          const dy = nearestGate.y - by;
+          const falloff = 1 - minDist / pullRadius;
+          Matter.Body.applyForce(meta.body, meta.body.position, {
+            x: (dx / minDist) * pullStrength * (0.45 + falloff),
+            y: (dy / minDist) * pullStrength * (0.35 + falloff * 0.65),
+          });
+        }
+      }
+    }
+
+    // Step synchronized 120Hz kinematic mechanical components & magnetic loop fields
+    const activeBallBodies: Matter.Body[] = [];
+    for (const meta of this.balls.values()) {
+      if (!meta.consumed) {
+        activeBallBodies.push(meta.body);
+      }
+    }
+    this.mechanicalEngine.step(FIXED_DT / 1000, activeBallBodies);
+
+    Matter.Engine.update(this.engine, FIXED_DT);
+
+    const toRemove: number[] = [];
+    const slowPlayfieldBalls: BallMeta[] = [];
+
+    for (const [ballId, meta] of this.balls.entries()) {
+      if (meta.consumed) {
+        toRemove.push(ballId);
+        continue;
+      }
+
+      const b = meta.body;
+      let vx = b.velocity.x;
+      let vy = b.velocity.y;
+      const speed = Math.hypot(vx, vy);
+
+      // Velocity clamp to prevent clipping/tunneling
+      if (speed > MAX_BALL_SPEED) {
+        const scale = MAX_BALL_SPEED / speed;
+        vx *= scale;
+        vy *= scale;
+        Matter.Body.setVelocity(b, { x: vx, y: vy });
+      }
+
+      // 1. Launch Chute Flow & Exit Controller (prevents 15+ rapid balls from ever jamming in the rail)
+      if (meta.inLaunchChute) {
+        const exitedChute = b.position.x >= 98 || (b.position.x >= 78 && b.position.y <= 176);
+        if (exitedChute) {
+          meta.inLaunchChute = false;
+          meta.journeyState = 'IN_MOTION';
+          const rec = this.ballLedger.get(ballId);
+          if (rec && rec.state === 'LAUNCHED') {
+            rec.state = 'IN_MOTION';
+          }
+        } else if (b.position.y > 238) {
+          // Inside straight vertical chute: keep ball centered and moving steadily upward
+          if (vy > -4.6) {
+            const centerGuideX = (41.5 - b.position.x) * 0.14;
+            Matter.Body.setVelocity(b, { x: centerGuideX, y: -12.0 });
+          }
+        } else {
+          // Inside upper curved chute exit: prevent low-power stall on the bend
+          if ((vx < 2.2 && vy > -2.5) || now - meta.createdAt > 950) {
+            Matter.Body.setVelocity(b, {
+              x: Math.max(vx, 4.6),
+              y: Math.min(vy, -3.2),
+            });
+          }
+        }
+      } else {
+        // 2. Enable full ball-to-ball playfield collisions cleanly once clear of any neighbor at chute exit
+        if (!meta.playfieldCollisionReady) {
+          let overlappingNeighbor = false;
+          for (const other of this.balls.values()) {
+            if (other.ballId === ballId || !other.playfieldCollisionReady || other.consumed) continue;
+            const minClear = meta.radius + other.radius + 1.4;
+            const dx = b.position.x - other.body.position.x;
+            const dy = b.position.y - other.body.position.y;
+            if (dx * dx + dy * dy < minClear * minClear) {
+              overlappingNeighbor = true;
+              break;
+            }
+          }
+          if (!overlappingNeighbor || now - meta.createdAt > 1250) {
+            b.collisionFilter.category = CAT_PLAYFIELD_BALL;
+            b.collisionFilter.mask = CAT_STATIC | CAT_PLAYFIELD_BALL;
+            meta.playfieldCollisionReady = true;
+          }
+        }
+
+        // 3. One-way chute return flap (real Pachinko faaru-boshi): playfield balls never fall back into launch lane
+        const enteringChuteMouth = b.position.x < 78 && b.position.y >= 148 && b.position.y <= 215;
+        const slippedInsideChute = b.position.x < 57 && b.position.y > 215;
+        if (enteringChuteMouth) {
+          if (vx < 1.8) {
+            Matter.Body.setVelocity(b, {
+              x: Math.max(3.2, Math.abs(vx) * 0.8 + 2.0),
+              y: Math.min(vy, 0.8),
+            });
+          }
+        } else if (slippedInsideChute) {
+          // Re-enter chute mode cleanly so the ball immediately shoots back out instead of trapping in the rail
+          meta.inLaunchChute = true;
+          meta.playfieldCollisionReady = false;
+          b.collisionFilter.category = CAT_CHUTE_BALL;
+          b.collisionFilter.mask = CAT_STATIC;
+          Matter.Body.setVelocity(b, { x: 0.1, y: -12.0 });
+        }
+      }
+
+      // 4. Zero-Disappearance Boundary Containment: NEVER silently delete an escaped ball — guide into collection floor!
+      if (
+        b.position.y > BOARD_HEIGHT - 6 ||
+        b.position.y < -20 ||
+        b.position.x < 12 ||
+        b.position.x > BOARD_WIDTH - 12
+      ) {
+        const safeX = Math.max(84, Math.min(470, b.position.x));
+        const rec = this.ballLedger.get(ballId);
+        if (rec) {
+          rec.recoveryCount += 1;
+          rec.state = 'TRANSFERRING';
+          rec.recoveryEvents.push({
+            timestamp: Date.now(),
+            reason: 'boundary_containment',
+            fromX: Math.round(b.position.x),
+            fromY: Math.round(b.position.y),
+            action: 'guided_release',
+          });
+        }
+        meta.inLaunchChute = false;
+        meta.journeyState = 'TRANSFERRING';
+        Matter.Body.setPosition(b, { x: safeX, y: 706 });
+        Matter.Body.setVelocity(b, { x: 0, y: 4.2 });
+        meta.anchorTime = now;
+        meta.anchorX = safeX;
+        meta.anchorY = 706;
+        continue;
+      }
+
+      // 5. Displacement-based Safe Ball Recovery (NEVER silently deletes — releases cleanly into open collection drop!)
+      const distFromAnchor = Math.hypot(b.position.x - meta.anchorX, b.position.y - meta.anchorY);
+      if (distFromAnchor > 6.5) {
+        meta.anchorTime = now;
+        meta.anchorX = b.position.x;
+        meta.anchorY = b.position.y;
+      } else {
+        const stuckMs = now - meta.anchorTime;
+        const rec = this.ballLedger.get(ballId);
+        if (stuckMs > 800 && meta.nudgeCount < 3) {
+          meta.nudgeCount += 1;
+          meta.anchorTime = now;
+          const dirX = b.position.x < 100 ? 1 : b.position.x > 420 ? -1 : Math.random() > 0.5 ? 1 : -1;
+          Matter.Body.setVelocity(b, {
+            x: dirX * (2.8 + Math.random() * 1.5),
+            y: -(2.6 + Math.random() * 1.4),
+          });
+          if (rec) {
+            rec.recoveryCount += 1;
+            rec.recoveryEvents.push({
+              timestamp: Date.now(),
+              reason: 'stalled_ball_nudge',
+              fromX: Math.round(b.position.x),
+              fromY: Math.round(b.position.y),
+              action: 'nudge',
+            });
+          }
+        } else if (stuckMs > 1750 || now - meta.createdAt > 24000) {
+          // Guided safe release directly above the illuminated Final Collection Channels so ball completes journey & scores!
+          const dropX = Math.max(86, Math.min(468, b.position.x < 70 ? 260 : b.position.x + (Math.random() - 0.5) * 40));
+          const dropY = 678;
+          meta.inLaunchChute = false;
+          meta.nudgeCount = 0;
+          meta.journeyState = 'TRANSFERRING';
+          meta.anchorTime = now;
+          meta.anchorX = dropX;
+          meta.anchorY = dropY;
+          Matter.Body.setPosition(b, { x: dropX, y: dropY });
+          Matter.Body.setVelocity(b, { x: (Math.random() - 0.5) * 1.2, y: 4.4 });
+          if (rec) {
+            rec.recoveryCount += 1;
+            rec.state = 'TRANSFERRING';
+            rec.recoveryEvents.push({
+              timestamp: Date.now(),
+              reason: now - meta.createdAt > 24000 ? 'max_travel_time_release' : 'trapped_guided_release',
+              fromX: Math.round(b.position.x),
+              fromY: Math.round(b.position.y),
+              action: 'guided_release',
+            });
+          }
+          this.spawnParticleBurst(dropX, dropY, 6, this.cabinetConfig.accentColor);
+          continue;
+        }
+      }
+
+      if (!meta.inLaunchChute && meta.playfieldCollisionReady && speed < 1.15) {
+        slowPlayfieldBalls.push(meta);
+      }
+
+      // Record motion trail
+      meta.trail.push({ x: b.position.x, y: b.position.y });
+      if (meta.trail.length > 7) {
+        meta.trail.shift();
+      }
+    }
+
+    // 6. Anti-bridge separation for slow playfield ball pairs so 15+ balls never wedge across pins/gates
+    for (let i = 0; i < slowPlayfieldBalls.length; i++) {
+      const a = slowPlayfieldBalls[i];
+      for (let j = i + 1; j < slowPlayfieldBalls.length; j++) {
+        const c = slowPlayfieldBalls[j];
+        const dx = c.body.position.x - a.body.position.x;
+        const dy = c.body.position.y - a.body.position.y;
+        const dist = Math.hypot(dx, dy);
+        const touchDist = a.radius + c.radius + 2.2;
+        if (dist < touchDist) {
+          const nx = dist > 0.01 ? dx / dist : 1;
+          const ny = dist > 0.01 ? dy / dist : -0.3;
+          Matter.Body.setVelocity(a.body, {
+            x: a.body.velocity.x - nx * 0.55,
+            y: a.body.velocity.y - ny * 0.35 - 0.35,
+          });
+          Matter.Body.setVelocity(c.body, {
+            x: c.body.velocity.x + nx * 0.55,
+            y: c.body.velocity.y + ny * 0.35 - 0.15,
+          });
+        }
+      }
+    }
+
+    if (toRemove.length > 0) {
+      for (const id of toRemove) {
+        const meta = this.balls.get(id);
+        if (meta) {
+          Matter.Composite.remove(this.world, meta.body);
+          this.bodyIdToBallId.delete(meta.body.id);
+          this.balls.delete(id);
+        }
+      }
+      this.callbacks.onActiveBallCountChange(this.balls.size);
+      this.emitLedgerSnapshot();
+    }
+  }
+
+  private updateEffects(dtSec: number): void {
+    this.timeElapsed += dtSec;
+
+    if (this.shakeMag > 0) {
+      this.shakeMag = Math.max(0, this.shakeMag - dtSec * 24);
+    }
+    if (this.impactFlashAlpha > 0) {
+      this.impactFlashAlpha = Math.max(0, this.impactFlashAlpha - dtSec * 1.45);
+    }
+
+    for (const pin of this.pins) {
+      if (pin.flash > 0) pin.flash = Math.max(0, pin.flash - dtSec * 3.8);
+    }
+    for (const wm of this.windmills) {
+      if (wm.flash > 0) wm.flash = Math.max(0, wm.flash - dtSec * 4.5);
+    }
+    for (const gate of this.gates) {
+      if (gate.flash > 0) gate.flash = Math.max(0, gate.flash - dtSec * 2.2);
+    }
+    for (const ch of this.collectionChannels) {
+      if (ch.flash > 0) ch.flash = Math.max(0, ch.flash - dtSec * 2.8);
+    }
+
+    // Object-pooled particles & metallic sparks (zero per-frame GC allocation!)
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      if (!p.active) continue;
+      p.life += dtSec;
+      if (p.life >= p.maxLife) {
+        p.active = false;
+        continue;
+      }
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.kind === 'spark') {
+        p.vx *= 0.94;
+        p.vy = p.vy * 0.94 + 0.14;
+      } else {
+        p.vy += 0.07;
+        p.rotation += p.vRot;
+      }
+      p.alpha = 1 - p.life / p.maxLife;
+    }
+
+    // Object-pooled electric arcs
+    for (let i = 0; i < this.electricArcs.length; i++) {
+      const arc = this.electricArcs[i];
+      if (!arc.active) continue;
+      arc.life += dtSec;
+      if (arc.life >= arc.maxLife) {
+        arc.active = false;
+      }
+    }
+
+    // Object-pooled energy shockwave rings
+    for (let i = 0; i < this.shockwaves.length; i++) {
+      const ring = this.shockwaves[i];
+      if (!ring.active) continue;
+      ring.life += dtSec;
+      if (ring.life >= ring.maxLife) {
+        ring.active = false;
+        continue;
+      }
+      const t = ring.life / ring.maxLife;
+      const eased = 1 - (1 - t) * (1 - t);
+      ring.radius = 6 + (ring.maxRadius - 6) * eased;
+    }
+
+    for (let i = this.floatingScores.length - 1; i >= 0; i--) {
+      const f = this.floatingScores[i];
+      f.life += dtSec;
+      f.y -= 28 * dtSec;
+      if (f.life >= f.maxLife) {
+        this.floatingScores.splice(i, 1);
+      }
+    }
+  }
+
+  private render(): void {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+
+    // Apply subtle impact screen shake (auto-disabled when reducedMotion is active)
+    const shakeX =
+      !this.reducedMotion && this.shakeMag > 0.08 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
+    const shakeY =
+      !this.reducedMotion && this.shakeMag > 0.08 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
+    ctx.save();
+    if (shakeX !== 0 || shakeY !== 0) {
+      ctx.translate(shakeX, shakeY);
+    }
+
+    // 1. Deep Translucent Japanese Obsidian Glass Playfield
+    const bgGrad = ctx.createRadialGradient(260, 290, 30, 260, 380, 440);
+    if (this.feverLevel === 'super_fever') {
+      bgGrad.addColorStop(0, 'rgba(42, 21, 48, 0.72)');
+      bgGrad.addColorStop(0.55, 'rgba(18, 10, 28, 0.8)');
+      bgGrad.addColorStop(1, 'rgba(6, 6, 11, 0.88)');
+    } else if (this.feverLevel === 'fever') {
+      bgGrad.addColorStop(0, 'rgba(56, 14, 62, 0.72)');
+      bgGrad.addColorStop(0.55, 'rgba(24, 9, 40, 0.78)');
+      bgGrad.addColorStop(1, 'rgba(9, 5, 18, 0.88)');
+    } else {
+      bgGrad.addColorStop(0, 'rgba(36, 10, 48, 0.68)');
+      bgGrad.addColorStop(0.55, 'rgba(18, 7, 32, 0.76)');
+      bgGrad.addColorStop(1, 'rgba(8, 4, 16, 0.86)');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+
+    // Subtle radial shrine arcs behind pins
+    ctx.save();
+    ctx.strokeStyle =
+      this.feverLevel === 'super_fever'
+        ? `rgba(251, 191, 36, ${0.14 * this.lightingIntensity})`
+        : `rgba(255, 255, 255, ${0.045 * this.lightingIntensity})`;
+    ctx.lineWidth = 1;
+    for (let r = 80; r <= 230; r += 38) {
+      ctx.beginPath();
+      ctx.arc(260, 248, r, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Character-themed subtle ambient backlight behind the board
+    ctx.save();
+    const auraGrad = ctx.createRadialGradient(260, 340, 20, 260, 340, 230);
+    auraGrad.addColorStop(
+      0,
+      this.feverLevel === 'super_fever'
+        ? `rgba(251, 191, 36, ${0.22 * this.lightingIntensity})`
+        : this.activeCharacter.accentGlow.replace(/0\.\d+\)/, `${0.16 * this.lightingIntensity})`)
+    );
+    auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = auraGrad;
+    ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+    ctx.restore();
+
+    // Jackpot Light Show sweeping spotlight cones during Fever / Super Fever
+    if (
+      (this.feverLevel === 'fever' || this.feverLevel === 'super_fever') &&
+      !this.reducedMotion
+    ) {
+      ctx.save();
+      const beamCount = this.feverLevel === 'super_fever' ? 3 : 2;
+      for (let b = 0; b < beamCount; b++) {
+        const originX = b === 0 ? 70 : b === 1 ? 450 : 260;
+        const originY = 48;
+        const sweep =
+          Math.sin(this.timeElapsed * (this.feverLevel === 'super_fever' ? 3.2 : 2.1) + b * 2.1) *
+          0.55;
+        const targetX = originX + Math.sin(sweep) * 280;
+        const beamGrad = ctx.createLinearGradient(originX, originY, targetX, 620);
+        const beamColor =
+          b === 2
+            ? `rgba(251, 191, 36, ${0.15 * this.lightingIntensity})`
+            : b === 0
+              ? `rgba(255, 46, 151, ${0.14 * this.lightingIntensity})`
+              : `rgba(56, 189, 248, ${0.14 * this.lightingIntensity})`;
+        beamGrad.addColorStop(0, beamColor);
+        beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(targetX - 75, 650);
+        ctx.lineTo(targetX + 75, 650);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Launch Lane Metallic Track Highlight (extra wide 25px clear lane)
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.fillRect(29, 255, 25, 470);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(41.5, 710);
+    ctx.lineTo(41.5, 248);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Animated RGB Playfield Dome Rim
+    ctx.save();
+    const hueShift =
+      this.feverLevel === 'super_fever'
+        ? (this.timeElapsed * 180) % 360
+        : this.feverLevel === 'fever'
+          ? (this.timeElapsed * 95) % 360
+          : 330;
+    const rimColor =
+      this.feverLevel === 'fever' || this.feverLevel === 'super_fever'
+        ? `hsl(${hueShift}, 95%, 64%)`
+        : this.activeCharacter.primaryColor;
+
+    ctx.strokeStyle = rimColor;
+    ctx.lineWidth = 3.5;
+    ctx.shadowColor = rimColor;
+    ctx.shadowBlur = 14 * this.lightingIntensity;
+    ctx.beginPath();
+    ctx.arc(260, 248, 238, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    // Brushed metallic structural guide rails
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (const seg of this.wallsForRender) {
+      ctx.beginPath();
+      ctx.moveTo(seg[0].x, seg[0].y);
+      ctx.lineTo(seg[1].x, seg[1].y);
+      ctx.stroke();
+    }
+
+    // Cabinet-Specific Neon Static Cyber Rails (Unique per Cabinet 01–10)
+    for (const rail of this.cabinetConfig.staticRails) {
+      const railColor = rail.color ?? this.cabinetConfig.accentColor;
+      ctx.save();
+      ctx.strokeStyle = railColor;
+      ctx.lineWidth = (rail.thickness ?? 8) * 0.78;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = railColor;
+      ctx.shadowBlur = 10 * this.lightingIntensity;
+      ctx.beginPath();
+      ctx.moveTo(rail.x1, rail.y1);
+      ctx.lineTo(rail.x2, rail.y2);
+      ctx.stroke();
+
+      // Inner metallic sheen line
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(rail.x1, rail.y1);
+      ctx.lineTo(rail.x2, rail.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 3.5 Dynamic Cabinet Mechanical Components & Magnetic Fields (120Hz Synchronized)
+    this.mechanicalEngine.render(ctx, this.lightingIntensity);
+
+    // 4. Shrine Roof Bezel around Central LCD Stage
+    const { x: lx, y: ly, width: lw, height: lh } = LCD_STAGE_RECT;
+    ctx.save();
+    ctx.strokeStyle =
+      this.feverLevel === 'super_fever' ? '#fbbf24' : this.activeCharacter.primaryColor;
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor =
+      this.feverLevel === 'super_fever' ? '#fbbf24' : this.activeCharacter.primaryColor;
+    ctx.shadowBlur = 12 * this.lightingIntensity;
+    ctx.beginPath();
+    ctx.moveTo(lx - 4, ly + 10);
+    ctx.lineTo(lx + lw / 2, ly - 16);
+    ctx.lineTo(lx + lw + 4, ly + 10);
+    ctx.lineTo(lx + lw + 4, ly + lh);
+    ctx.lineTo(lx + lw - 28, ly + lh + 16);
+    ctx.lineTo(lx + 28, ly + lh + 16);
+    ctx.lineTo(lx - 4, ly + lh);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. High-Speed Motorized Ball-Hitting Windmills (6 Fast Spinners)
+    const isLightningSkill = this.activeSkill === 'lightning_spinners';
+    for (const wm of this.windmills) {
+      const r = wm.radius;
+      const dir = wm.speed >= 0 ? 1 : -1;
+      const bladeColor = isLightningSkill ? '#facc15' : wm.color;
+      ctx.save();
+      ctx.translate(wm.x, wm.y);
+
+      // High-speed motion blur sweep arcs
+      ctx.strokeStyle = bladeColor;
+      ctx.lineWidth = isLightningSkill ? 4.5 : 3.5;
+      ctx.globalAlpha = 0.28 + wm.flash * 0.48;
+      for (let k = 0; k < 4; k++) {
+        const a0 = wm.angle + (Math.PI / 2) * k;
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 2, a0 - dir * (isLightningSkill ? 0.72 : 0.48), a0, dir < 0);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      if (wm.flash > 0.05) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 8 * wm.flash, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = wm.flash * 0.85;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.rotate(wm.angle);
+      const bladeGrad = ctx.createLinearGradient(-r, 0, r, 0);
+      bladeGrad.addColorStop(0, bladeColor);
+      bladeGrad.addColorStop(0.5, '#ffffff');
+      bladeGrad.addColorStop(1, isLightningSkill ? '#38bdf8' : this.activeCharacter.primaryColor);
+      ctx.fillStyle = bladeGrad;
+      ctx.shadowColor = bladeColor;
+      ctx.shadowBlur = (10 + wm.flash * 14) * this.lightingIntensity;
+      ctx.beginPath();
+      ctx.roundRect(-r, -3.2, r * 2, 6.4, 3);
+      ctx.roundRect(-3.2, -r, 6.4, r * 2, 3);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fill();
+      ctx.strokeStyle = '#09090f';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. Scoring Gates (Illuminated Pachinko Tulips with Wide Mouths + Skill Halos)
+    const showFieldHalo =
+      this.activeSkill === 'magnet_pull' || this.activeSkill === 'lucky_gates';
+    for (const gate of this.gates) {
+      const gateColor =
+        gate.type === 'character' ? this.activeCharacter.primaryColor : gate.color;
+      const pulse = 0.65 + 0.35 * Math.sin(this.timeElapsed * 4.2 + gate.x * 0.02);
+      ctx.save();
+      ctx.translate(gate.x, gate.y);
+
+      // Subtle glowing capture field ring when Magnet Pull or Lucky Gates skill is active
+      if (showFieldHalo) {
+        const ringR = (this.activeSkill === 'magnet_pull' ? 42 : 34) + pulse * 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = this.activeSkill === 'magnet_pull' ? '#38bdf8' : '#2dd4bf';
+        ctx.globalAlpha = 0.24 * pulse;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+
+      // Pocket cup backdrop
+      ctx.fillStyle = 'rgba(10, 10, 18, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(-gate.width / 2 - 4, -gate.height / 2 - 2, gate.width + 8, gate.height + 10, 6);
+      ctx.fill();
+
+      // Glowing rim
+      ctx.strokeStyle = gateColor;
+      ctx.lineWidth = 2.2 + gate.flash * 2.5;
+      ctx.shadowColor = gateColor;
+      ctx.shadowBlur = (10 + gate.flash * 20) * pulse * this.lightingIntensity;
+      ctx.stroke();
+
+      // Inner neon entrance slit
+      ctx.fillStyle = gateColor;
+      ctx.globalAlpha = 0.24 + gate.flash * 0.55;
+      ctx.fillRect(-gate.width / 2 + 2, -gate.height / 2 + 2, gate.width - 4, gate.height - 2);
+      ctx.globalAlpha = 1;
+
+      // Thai Gate label & point badge
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 10px "Noto Sans Thai", "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(gate.label, 0, 3);
+      ctx.fillStyle = gateColor;
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.fillText(`+${gate.pointsLabel}`, 0, 25);
+      ctx.restore();
+    }
+
+    // 7. Brass & Chrome Pins (Kugi) with Impact Glow
+    for (const pin of this.pins) {
+      ctx.save();
+      if (pin.flash > 0.05) {
+        ctx.beginPath();
+        ctx.arc(
+          pin.x,
+          pin.y,
+          pin.radius + (this.activeSkill === 'hyper_bounce' ? 11 : 7) * pin.flash,
+          0,
+          Math.PI * 2
+        );
+        ctx.strokeStyle =
+          this.activeSkill === 'hyper_bounce'
+            ? '#34d399'
+            : pin.gold
+              ? '#fbbf24'
+              : this.activeCharacter.primaryColor;
+        ctx.globalAlpha = pin.flash * 0.88;
+        ctx.lineWidth = this.activeSkill === 'hyper_bounce' ? 2.5 : 2;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      const grad = ctx.createRadialGradient(
+        pin.x - 1.5,
+        pin.y - 1.5,
+        0.5,
+        pin.x,
+        pin.y,
+        pin.radius
+      );
+      if (pin.gold) {
+        grad.addColorStop(0, '#fef08a');
+        grad.addColorStop(0.55, '#eab308');
+        grad.addColorStop(1, '#854d0e');
+      } else {
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.5, '#cbd5e1');
+        grad.addColorStop(1, '#475569');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, pin.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 8. Illuminated Multi-Bay Final Collection Channels (Closed Floor x = 64..492)
+    ctx.save();
+    for (let i = 0; i < this.collectionChannels.length; i++) {
+      const ch = this.collectionChannels[i];
+      const cfg = ch.config;
+      const w = cfg.x2 - cfg.x1;
+      const cx = (cfg.x1 + cfg.x2) / 2;
+      const topY = cfg.y - 12;
+      const h = 30;
+
+      // Channel bay dark metallic housing
+      ctx.fillStyle = 'rgba(9, 11, 20, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(cfg.x1 + 2, topY, w - 4, h, 5);
+      ctx.fill();
+
+      // Glowing neon energy fill reactive to hits
+      ctx.fillStyle = cfg.color;
+      ctx.globalAlpha = 0.14 + ch.flash * 0.56;
+      ctx.beginPath();
+      ctx.roundRect(cfg.x1 + 3, topY + 1, w - 6, h - 2, 4);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Neon rim border
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 1.6 + ch.flash * 2.2;
+      ctx.shadowColor = cfg.color;
+      ctx.shadowBlur = (6 + ch.flash * 16) * this.lightingIntensity;
+      ctx.beginPath();
+      ctx.roundRect(cfg.x1 + 2, topY, w - 4, h, 5);
+      ctx.stroke();
+
+      // Channel label & point badge
+      ctx.shadowBlur = 0;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 9px "Noto Sans Thai", sans-serif';
+      ctx.fillText(cfg.label, cx, topY + 12);
+      ctx.fillStyle = cfg.color;
+      ctx.font = '700 9.5px "JetBrains Mono", monospace';
+      ctx.fillText(cfg.points > 0 ? `+${cfg.points}` : 'รับลูก', cx, topY + 24);
+
+      // Divider fin metallic post
+      if (i > 0) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(cfg.x1 - 2, topY - 2, 4, h + 4);
+        ctx.beginPath();
+        ctx.arc(cfg.x1, topY - 2, 3, 0, Math.PI * 2);
+        ctx.fillStyle = this.cabinetConfig.accentColor;
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 9. Active Steel Balls (Normal Chrome, Golden Giant, or Split-Shot Pink Neon)
+    for (const meta of this.balls.values()) {
+      const { x, y } = meta.body.position;
+      const r = meta.radius;
+      const isGoldLook = meta.isGolden || this.feverLevel === 'super_fever';
+
+      // Neon Motion Trail Ribbon (Skill & Fever Reactive)
+      if (meta.trail.length > 2) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        const trailRgb = meta.isSplitBonus
+          ? '244, 114, 182'
+          : isGoldLook
+            ? '251, 191, 36'
+            : this.feverLevel === 'fever'
+              ? '56, 189, 248'
+              : this.activeSkill === 'hyper_bounce'
+                ? '52, 211, 153'
+                : '226, 232, 240';
+        for (let i = 1; i < meta.trail.length; i++) {
+          const p0 = meta.trail[i - 1];
+          const p1 = meta.trail[i];
+          const ratio = i / meta.trail.length;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineWidth = r * ratio * 1.15;
+          ctx.strokeStyle = `rgba(${trailRgb}, ${ratio * (this.feverLevel !== 'normal' ? 0.44 : 0.3)})`;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Polished metallic sphere
+      ctx.save();
+      const sphereGrad = ctx.createRadialGradient(x - 2.6, y - 2.6, 1.1, x, y, r);
+      if (meta.isSplitBonus) {
+        sphereGrad.addColorStop(0, '#ffffff');
+        sphereGrad.addColorStop(0.35, '#fbcfe8');
+        sphereGrad.addColorStop(0.75, '#ec4899');
+        sphereGrad.addColorStop(1, '#831843');
+      } else if (isGoldLook) {
+        sphereGrad.addColorStop(0, '#ffffff');
+        sphereGrad.addColorStop(0.35, '#fef08a');
+        sphereGrad.addColorStop(0.75, '#f59e0b');
+        sphereGrad.addColorStop(1, '#78350f');
+      } else {
+        sphereGrad.addColorStop(0, '#ffffff');
+        sphereGrad.addColorStop(0.35, '#e2e8f0');
+        sphereGrad.addColorStop(0.75, '#94a3b8');
+        sphereGrad.addColorStop(1, '#334155');
+      }
+      ctx.fillStyle = sphereGrad;
+      ctx.shadowColor = meta.isSplitBonus
+        ? 'rgba(244, 114, 182, 0.75)'
+        : isGoldLook
+          ? 'rgba(251, 191, 36, 0.72)'
+          : 'rgba(255, 255, 255, 0.35)';
+      ctx.shadowBlur = 7;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.beginPath();
+      ctx.arc(x - 2.3, y - 2.4, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 10. Object-Pooled Energy Shockwave Rings
+    for (let i = 0; i < this.shockwaves.length; i++) {
+      const ring = this.shockwaves[i];
+      if (!ring.active) continue;
+      const alpha = Math.max(0, 1 - ring.life / ring.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = Math.max(0.8, ring.lineWidth * alpha);
+      ctx.shadowColor = ring.color;
+      ctx.shadowBlur = 12 * this.lightingIntensity;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 11. Object-Pooled Electric Arcs (Windmill Strikes & Fever/Super Gates)
+    for (let i = 0; i < this.electricArcs.length; i++) {
+      const arc = this.electricArcs[i];
+      if (!arc.active || arc.points.length < 2) continue;
+      const alpha = Math.max(0, 1 - arc.life / arc.maxLife);
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = alpha;
+
+      // Outer glowing plasma stroke
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = arc.width * 2.1;
+      ctx.shadowColor = arc.color;
+      ctx.shadowBlur = 14 * this.lightingIntensity;
+      ctx.beginPath();
+      ctx.moveTo(arc.points[0].x, arc.points[0].y);
+      for (let k = 1; k < arc.points.length; k++) {
+        ctx.lineTo(arc.points[k].x, arc.points[k].y);
+      }
+      ctx.stroke();
+
+      // White-hot inner bolt core
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(0.9, arc.width * 0.75);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 12. Object-Pooled Elemental Particles & Directional Metal Sparks
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      if (!p.active) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      if (p.kind === 'spark') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 2.3, p.y - p.vy * 2.3);
+        ctx.stroke();
+      } else {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.fillStyle = p.color;
+        if (p.shape === 'petal') {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.1, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.shape === 'crystal') {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size);
+          ctx.lineTo(p.size * 0.65, 0);
+          ctx.lineTo(0, p.size);
+          ctx.lineTo(-p.size * 0.65, 0);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 13. Impact Flash Overlay on Bonus / Fever / Super Gate Hits
+    if (this.impactFlashAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = this.impactFlashAlpha;
+      const flashGrad = ctx.createRadialGradient(260, 290, 20, 260, 340, 380);
+      flashGrad.addColorStop(0, '#ffffff');
+      flashGrad.addColorStop(0.4, this.impactFlashColor);
+      flashGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = flashGrad;
+      ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+      ctx.restore();
+    }
+
+    // 14. Floating Canvas Score Popups
+    for (const f of this.floatingScores) {
+      const alpha = Math.max(0, 1 - f.life / f.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '700 14px "Noto Sans Thai", "JetBrains Mono", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#050508';
+      ctx.fillText(f.text, f.x + 1, f.y + 1);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  public start(): void {
+    if (this.rafId !== null) return;
+    this.lastFrameTime = performance.now();
+    const loop = (now: number) => {
+      if (this.destroyed) return;
+      const rawDt = now - this.lastFrameTime;
+      this.lastFrameTime = now;
+
+      if (rawDt > 0 && rawDt < 250) {
+        this.fpsSamples.push(1000 / rawDt);
+        if (this.fpsSamples.length > 24) this.fpsSamples.shift();
+        this.currentFps =
+          this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
+      }
+
+      if (!this.paused) {
+        const clampedDt = Math.min(rawDt, 48);
+        this.accumulator += clampedDt;
+        let subSteps = 0;
+        while (this.accumulator >= FIXED_DT && subSteps < 6) {
+          this.stepPhysics(now);
+          this.accumulator -= FIXED_DT;
+          subSteps += 1;
+        }
+        this.updateEffects(clampedDt / 1000);
+      }
+
+      this.render();
+      this.rafId = window.requestAnimationFrame(loop);
+    };
+    this.rafId = window.requestAnimationFrame(loop);
+  }
+
+  public resetBoard(): void {
+    for (const meta of this.balls.values()) {
+      Matter.Composite.remove(this.world, meta.body);
+    }
+    this.balls.clear();
+    this.bodyIdToBallId.clear();
+    this.ballLedger.clear();
+    this.pendingScoreEvents = 0;
+    this.acceptingLaunches = true;
+    this.mechanicalEngine.setSafeParkingMode(false);
+    for (const ch of this.collectionChannels) {
+      ch.flash = 0;
+      ch.hitCount = 0;
+    }
+    for (const p of this.particles) p.active = false;
+    for (const arc of this.electricArcs) arc.active = false;
+    for (const ring of this.shockwaves) ring.active = false;
+    this.shakeMag = 0;
+    this.impactFlashAlpha = 0;
+    this.floatingScores = [];
+    this.collectedTrayVisual = 0;
+    this.launchCount = 0;
+    this.callbacks.onActiveBallCountChange(0);
+    this.emitLedgerSnapshot();
+  }
+
+  public destroy(): void {
+    this.destroyed = true;
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.collisionHandler) {
+      Matter.Events.off(this.engine, 'collisionStart', this.collisionHandler);
+      this.collisionHandler = null;
+    }
+    Matter.World.clear(this.world, false);
+    Matter.Engine.clear(this.engine);
+  }
+}

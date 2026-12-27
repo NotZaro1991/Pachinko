@@ -1,0 +1,392 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'hs8vqy@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCharacterId(charId) {
+      return charId in ['sakura', 'mizuki', 'akari', 'yuki', 'hinata', 'reina', 'kaori', 'mirai', 'sora', 'ayame'];
+    }
+
+    function isValidHexHash(val) {
+      return val is string && val.size() >= 16 && val.size() <= 128 && val.matches('^[a-f0-9]+$');
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'selectedCharacterId',
+        'unlockedCharacters',
+        'unlockedCollectibles',
+        'totalPoints',
+        'bestScore',
+        'sessionsPlayed',
+        'totalBallsLaunched',
+        'feverCount',
+        'superFeverCount',
+        'role',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'selectedCharacterId',
+        'unlockedCharacters',
+        'unlockedCollectibles',
+        'totalPoints',
+        'bestScore',
+        'sessionsPlayed',
+        'totalBallsLaunched',
+        'feverCount',
+        'superFeverCount',
+        'role',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+      isValidCharacterId(data.selectedCharacterId) &&
+      data.unlockedCharacters is list &&
+      data.unlockedCharacters.size() >= 1 && data.unlockedCharacters.size() <= 10 &&
+      data.unlockedCharacters.hasOnly(['sakura', 'mizuki', 'akari', 'yuki', 'hinata', 'reina', 'kaori', 'mirai', 'sora', 'ayame']) &&
+      data.unlockedCollectibles is list &&
+      data.unlockedCollectibles.size() <= 20 &&
+      (data.unlockedCollectibles.size() == 0 || data.unlockedCollectibles[0] is string) &&
+      data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 100000000 &&
+      data.bestScore is number && data.bestScore >= 0 && data.bestScore <= 500000 &&
+      data.sessionsPlayed is number && data.sessionsPlayed >= 0 && data.sessionsPlayed <= 1000000 &&
+      data.totalBallsLaunched is number && data.totalBallsLaunched >= 0 && data.totalBallsLaunched <= 100000000 &&
+      data.feverCount is number && data.feverCount >= 0 && data.feverCount <= 1000000 &&
+      data.superFeverCount is number && data.superFeverCount >= 0 && data.superFeverCount <= 1000000 &&
+      data.role in ['player', 'admin'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidGameSession(data) {
+      return data.keys().hasAll([
+        'userId',
+        'displayName',
+        'characterId',
+        'score',
+        'ballsLaunched',
+        'maxCombo',
+        'normalHits',
+        'characterHits',
+        'bonusHits',
+        'feverHits',
+        'superHits',
+        'feverTriggered',
+        'superFeverTriggered',
+        'serverVerified',
+        'validationHash',
+        'createdAtMs',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'displayName',
+        'characterId',
+        'score',
+        'ballsLaunched',
+        'maxCombo',
+        'normalHits',
+        'characterHits',
+        'bonusHits',
+        'feverHits',
+        'superHits',
+        'feverTriggered',
+        'superFeverTriggered',
+        'serverVerified',
+        'validationHash',
+        'createdAtMs',
+        'createdAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+      isValidCharacterId(data.characterId) &&
+      data.score is number && data.score >= 0 && data.score <= 500000 &&
+      data.ballsLaunched is number && data.ballsLaunched >= 1 && data.ballsLaunched <= 500 &&
+      data.maxCombo is number && data.maxCombo >= 0 && data.maxCombo <= 500 &&
+      data.normalHits is number && data.normalHits >= 0 && data.normalHits <= 500 &&
+      data.characterHits is number && data.characterHits >= 0 && data.characterHits <= 500 &&
+      data.bonusHits is number && data.bonusHits >= 0 && data.bonusHits <= 500 &&
+      data.feverHits is number && data.feverHits >= 0 && data.feverHits <= 500 &&
+      data.superHits is number && data.superHits >= 0 && data.superHits <= 500 &&
+      data.feverTriggered is bool &&
+      data.superFeverTriggered is bool &&
+      data.serverVerified is bool &&
+      isValidHexHash(data.validationHash) &&
+      data.createdAtMs is number && data.createdAtMs > 0 &&
+      data.createdAt == request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+        'userId',
+        'displayName',
+        'characterId',
+        'score',
+        'maxCombo',
+        'ballsLaunched',
+        'feverCount',
+        'superFeverCount',
+        'serverVerified',
+        'validationHash',
+        'isPublic',
+        'createdAtMs',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'displayName',
+        'characterId',
+        'score',
+        'maxCombo',
+        'ballsLaunched',
+        'feverCount',
+        'superFeverCount',
+        'serverVerified',
+        'validationHash',
+        'isPublic',
+        'createdAtMs',
+        'createdAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+      isValidCharacterId(data.characterId) &&
+      data.score is number && data.score > 0 && data.score <= 500000 &&
+      data.maxCombo is number && data.maxCombo >= 0 && data.maxCombo <= 500 &&
+      data.ballsLaunched is number && data.ballsLaunched >= 1 && data.ballsLaunched <= 500 &&
+      data.feverCount is number && data.feverCount >= 0 && data.feverCount <= 50 &&
+      data.superFeverCount is number && data.superFeverCount >= 0 && data.superFeverCount <= 50 &&
+      data.serverVerified == true &&
+      isValidHexHash(data.validationHash) &&
+      data.isPublic == true &&
+      data.createdAtMs is number && data.createdAtMs > 0 &&
+      data.createdAt == request.time;
+    }
+
+    function isValidGameConfig(data) {
+      return data.keys().hasAll([
+        'normalScore',
+        'characterScore',
+        'bonusScore',
+        'feverScore',
+        'superScore',
+        'startingBalls',
+        'feverBonusBalls',
+        'superFeverBonusBalls',
+        'feverDurationSec',
+        'superFeverDurationSec',
+        'characterChanceDurationSec',
+        'lightingPreset',
+        'defaultMusicVolume',
+        'defaultSfxVolume',
+        'defaultVoiceVolume',
+        'yukiUnlockPoints',
+        'hinataUnlockPoints',
+        'sakuraWelcome',
+        'isPublic',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'normalScore',
+        'characterScore',
+        'bonusScore',
+        'feverScore',
+        'superScore',
+        'startingBalls',
+        'feverBonusBalls',
+        'superFeverBonusBalls',
+        'feverDurationSec',
+        'superFeverDurationSec',
+        'characterChanceDurationSec',
+        'lightingPreset',
+        'defaultMusicVolume',
+        'defaultSfxVolume',
+        'defaultVoiceVolume',
+        'yukiUnlockPoints',
+        'hinataUnlockPoints',
+        'sakuraWelcome',
+        'isPublic',
+        'updatedAt'
+      ]) &&
+      data.normalScore is number && data.normalScore >= 5 && data.normalScore <= 500 &&
+      data.characterScore is number && data.characterScore >= 10 && data.characterScore <= 1000 &&
+      data.bonusScore is number && data.bonusScore >= 20 && data.bonusScore <= 1500 &&
+      data.feverScore is number && data.feverScore >= 50 && data.feverScore <= 2000 &&
+      data.superScore is number && data.superScore >= 100 && data.superScore <= 2000 &&
+      data.startingBalls is number && data.startingBalls >= 20 && data.startingBalls <= 200 &&
+      data.feverBonusBalls is number && data.feverBonusBalls >= 5 && data.feverBonusBalls <= 60 &&
+      data.superFeverBonusBalls is number && data.superFeverBonusBalls >= 10 && data.superFeverBonusBalls <= 80 &&
+      data.feverDurationSec is number && data.feverDurationSec >= 8 && data.feverDurationSec <= 60 &&
+      data.superFeverDurationSec is number && data.superFeverDurationSec >= 8 && data.superFeverDurationSec <= 60 &&
+      data.characterChanceDurationSec is number && data.characterChanceDurationSec >= 5 && data.characterChanceDurationSec <= 30 &&
+      data.lightingPreset in ['arcade_full', 'soft_luxury', 'minimal'] &&
+      data.defaultMusicVolume is number && data.defaultMusicVolume >= 0 && data.defaultMusicVolume <= 1 &&
+      data.defaultSfxVolume is number && data.defaultSfxVolume >= 0 && data.defaultSfxVolume <= 1 &&
+      data.defaultVoiceVolume is number && data.defaultVoiceVolume >= 0 && data.defaultVoiceVolume <= 1 &&
+      data.yukiUnlockPoints is number && data.yukiUnlockPoints >= 0 && data.yukiUnlockPoints <= 50000 &&
+      data.hinataUnlockPoints is number && data.hinataUnlockPoints >= 0 && data.hinataUnlockPoints <= 100000 &&
+      data.sakuraWelcome is string && data.sakuraWelcome.size() >= 1 && data.sakuraWelcome.size() <= 160 &&
+      data.isPublic == true &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.grantedAt == request.time;
+    }
+
+    // --- Collection Match Rules ---
+
+    // 1. Private Player Profiles (Owner & Admin Only)
+    match /players/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidPlayerProfile(incoming()) &&
+        isOwner(userId) &&
+        incoming().uid == userId &&
+        incoming().role == 'player' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidPlayerProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Update display name
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          // Action: Switch selected goddess
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['selectedCharacterId', 'updatedAt'])) ||
+          // Action: Record completed session progression
+          (isOwner(userId) && incoming().role == existing().role &&
+            incoming().totalPoints >= existing().totalPoints &&
+            incoming().totalPoints <= existing().totalPoints + 500000 &&
+            incoming().sessionsPlayed == existing().sessionsPlayed + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalPoints',
+              'bestScore',
+              'sessionsPlayed',
+              'totalBallsLaunched',
+              'feverCount',
+              'superFeverCount',
+              'unlockedCharacters',
+              'unlockedCollectibles',
+              'updatedAt'
+            ])) ||
+          // Admin management override
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['unlockedCharacters', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+    }
+
+    // 2. Immutable Verified Session History
+    match /sessions/{sessionId} {
+      allow get: if isVerified() && isValidId(sessionId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(sessionId) && isValidGameSession(incoming());
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(sessionId) && isAdmin();
+    }
+
+    // 3. Public PII-Free Verified Leaderboard
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId) && existing().isPublic == true;
+      allow list: if existing().isPublic == true;
+      allow create: if isVerified() && isValidId(entryId) && isValidLeaderboardEntry(incoming());
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(entryId) && isAdmin();
+    }
+
+    // 4. Global Arcade Configuration (config/game)
+    match /config/{configId} {
+      allow get: if isValidId(configId) && (resource == null || existing().isPublic == true);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(configId) && isValidGameConfig(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(configId) && isValidGameConfig(incoming()) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'normalScore',
+          'characterScore',
+          'bonusScore',
+          'feverScore',
+          'superScore',
+          'startingBalls',
+          'feverBonusBalls',
+          'superFeverBonusBalls',
+          'feverDurationSec',
+          'superFeverDurationSec',
+          'characterChanceDurationSec',
+          'lightingPreset',
+          'defaultMusicVolume',
+          'defaultSfxVolume',
+          'defaultVoiceVolume',
+          'yukiUnlockPoints',
+          'hinataUnlockPoints',
+          'sakuraWelcome',
+          'isPublic',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(configId) && isAdmin();
+    }
+
+    // 5. Trusted Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(adminUid) && isValidAdminRecord(incoming()) && incoming().uid == adminUid && isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminUid) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,311 @@
+import { useState } from 'react';
+import { Check, Search, Sparkles, X, Zap } from 'lucide-react';
+import {
+  CABINET_SKILLS,
+  NEON_CABINET_TITLES,
+  NEON_TITLE_CATEGORIES,
+  type CabinetSkillId,
+  type NeonTitleCategory,
+  type NeonTitleDef,
+} from '../data/cabinetCustomization';
+
+interface CabinetCustomizationModalProps {
+  initialTab: 'titles' | 'skills';
+  activeTitleId: string;
+  activeSkillId: CabinetSkillId;
+  onSelectTitle: (titleId: string) => void;
+  onSelectSkill: (skillId: CabinetSkillId) => void;
+  onClose: () => void;
+}
+
+export function CabinetCustomizationModal({
+  initialTab,
+  activeTitleId,
+  activeSkillId,
+  onSelectTitle,
+  onSelectSkill,
+  onClose,
+}: CabinetCustomizationModalProps) {
+  const [tab, setTab] = useState<'titles' | 'skills'>(initialTab);
+  const [category, setCategory] = useState<'ทั้งหมด' | NeonTitleCategory>('ทั้งหมด');
+  const [query, setQuery] = useState('');
+
+  const activeTitle: NeonTitleDef =
+    NEON_CABINET_TITLES.find((t) => t.id === activeTitleId) ?? NEON_CABINET_TITLES[0];
+
+  const filteredTitles = NEON_CABINET_TITLES.filter((t) => {
+    const matchesCat = category === 'ทั้งหมด' || t.category === category;
+    const q = query.trim();
+    const matchesQuery =
+      q === '' ||
+      t.title.includes(q) ||
+      t.subtext.includes(q) ||
+      t.category.includes(q) ||
+      String(t.index) === q;
+    return matchesCat && matchesQuery;
+  });
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="ปรับแต่งป้ายไฟนีออนฉายาและสกิลตู้ปาจิงโกะ"
+    >
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#090912] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
+          <div>
+            <h2 className="text-lg font-bold text-white sm:text-xl">
+              ปรับแต่งตู้ปาจิงโกะระดับพรีเมียม
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              เลือกฉายาป้ายไฟนีออนบนตู้ได้ 30 แบบ และสลับสกิลตู้ปาจิงโกะได้ทันที 10 แบบ
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="ปิดหน้าต่าง"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-300 hover:bg-white/15 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Tab Bar */}
+        <div className="flex items-center gap-2 border-b border-white/10 bg-zinc-950/70 px-5 py-3">
+          <button
+            type="button"
+            onClick={() => setTab('titles')}
+            className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+              tab === 'titles'
+                ? 'bg-pink-500 text-white'
+                : 'border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" />
+            ฉายาป้ายนีออน (30 แบบ)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('skills')}
+            className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+              tab === 'skills'
+                ? 'bg-cyan-400 text-zinc-950'
+                : 'border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+            }`}
+          >
+            <Zap className="h-4 w-4" />
+            สกิลตู้ปาจิงโกะ (10 แบบ)
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {tab === 'titles' ? (
+            <div className="space-y-4">
+              {/* Live Neon Sign Preview */}
+              <div
+                className="rounded-2xl border-2 bg-[#06060d] px-4 py-4 text-center"
+                style={{
+                  borderColor: activeTitle.primaryColor,
+                  boxShadow: `0 0 26px ${activeTitle.glowColor}, inset 0 0 18px ${activeTitle.glowColor.replace(/0\.\d+\)/, '0.22)')}`,
+                }}
+              >
+                <div className="text-[11px] font-medium text-zinc-400">
+                  ตัวอย่างป้ายไฟนีออนบนตู้ที่กำลังใช้งาน (#{activeTitle.index} · {activeTitle.category})
+                </div>
+                <div
+                  className="mt-1 text-xl font-extrabold sm:text-2xl"
+                  style={{
+                    color: '#ffffff',
+                    textShadow: `0 0 6px #ffffff, 0 0 14px ${activeTitle.primaryColor}, 0 0 28px ${activeTitle.secondaryColor}`,
+                  }}
+                >
+                  {activeTitle.title}
+                </div>
+                <div className="mt-0.5 text-xs" style={{ color: activeTitle.secondaryColor }}>
+                  {activeTitle.subtext}
+                </div>
+              </div>
+
+              {/* Filter & Search Row */}
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {NEON_TITLE_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategory(cat)}
+                      className={`min-h-[32px] cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        category === cat
+                          ? 'bg-white text-zinc-950'
+                          : 'border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="ค้นหาฉายาหรือเลข 1-30..."
+                    className="h-9 w-full rounded-lg border border-white/15 bg-zinc-900 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-pink-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* 30 Neon Sign Cards Grid */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredTitles.map((item) => {
+                  const selected = item.id === activeTitleId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectTitle(item.id)}
+                      className="group relative flex cursor-pointer flex-col items-start rounded-xl border bg-[#080811] p-3.5 text-left transition-transform active:scale-[0.98]"
+                      style={{
+                        borderColor: selected ? item.primaryColor : 'rgba(255,255,255,0.12)',
+                        boxShadow: selected
+                          ? `0 0 18px ${item.glowColor}, inset 0 0 14px ${item.glowColor.replace(/0\.\d+\)/, '0.22)')}`
+                          : 'none',
+                      }}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2 text-[10px] text-zinc-400">
+                        <span className="font-mono-num font-bold">#{item.index} · {item.category}</span>
+                        {selected && (
+                          <span
+                            className="flex items-center gap-0.5 font-bold"
+                            style={{ color: item.primaryColor }}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            ใช้งานอยู่
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        className="mt-2 text-sm font-extrabold"
+                        style={{
+                          color: '#ffffff',
+                          textShadow: `0 0 6px ${item.primaryColor}, 0 0 16px ${item.secondaryColor}`,
+                        }}
+                      >
+                        {item.title}
+                      </div>
+
+                      <div className="mt-1 text-[11px] text-zinc-400">{item.subtext}</div>
+
+                      <div className="mt-2.5 flex items-center gap-1.5">
+                        <span
+                          className="h-2.5 w-6 rounded-sm"
+                          style={{
+                            background: `linear-gradient(90deg, ${item.primaryColor}, ${item.secondaryColor})`,
+                            boxShadow: `0 0 8px ${item.glowColor}`,
+                          }}
+                        />
+                        <span className="text-[10px] text-zinc-500">
+                          {item.animationStyle === 'rainbow'
+                            ? 'ไฟนีออนสีรุ้ง'
+                            : item.animationStyle === 'flicker'
+                              ? 'ไฟนีออนกะพริบ'
+                              : item.animationStyle === 'marquee'
+                                ? 'ไฟวิ่งมาร์คี'
+                                : item.animationStyle === 'pulse'
+                                  ? 'ไฟเรืองแสงจังหวะ'
+                                  : 'ไฟนีออนสว่างนิ่ง'}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {CABINET_SKILLS.map((skill) => {
+                const selected = skill.id === activeSkillId;
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    onClick={() => onSelectSkill(skill.id)}
+                    className="flex cursor-pointer flex-col justify-between rounded-xl border bg-zinc-950/90 p-4 text-left transition-all hover:bg-zinc-900/90 active:scale-[0.99]"
+                    style={{
+                      borderColor: selected ? skill.accentColor : 'rgba(255,255,255,0.12)',
+                      boxShadow: selected
+                        ? `0 0 20px ${skill.accentColor}44, inset 0 0 14px ${skill.accentColor}22`
+                        : 'none',
+                    }}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="font-mono-num flex h-6 w-6 items-center justify-center rounded-md text-xs font-bold text-zinc-950"
+                            style={{
+                              background: `linear-gradient(135deg, ${skill.accentColor}, ${skill.secondaryColor})`,
+                            }}
+                          >
+                            {skill.index}
+                          </span>
+                          <span className="text-sm font-bold text-white">{skill.name}</span>
+                        </div>
+
+                        {selected ? (
+                          <span
+                            className="flex items-center gap-1 text-xs font-bold whitespace-nowrap shrink-0"
+                            style={{ color: skill.accentColor }}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            เปิดใช้งาน
+                          </span>
+                        ) : (
+                          <span className="text-xs text-zinc-500 whitespace-nowrap shrink-0">
+                            กดเพื่อเลือก
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        className="mt-2 text-xs font-semibold"
+                        style={{ color: skill.accentColor }}
+                      >
+                        {skill.effectSummary}
+                      </div>
+
+                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                        {skill.description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-white/10 bg-zinc-950/80 px-5 py-3">
+          <div className="text-xs text-zinc-400">
+            บันทึกการตั้งค่าตู้ให้อัตโนมัติทันทีที่เลือก
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[38px] cursor-pointer rounded-xl bg-white px-5 py-2 text-xs font-bold text-zinc-950 hover:bg-zinc-200 whitespace-nowrap shrink-0"
+          >
+            เสร็จสิ้น
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

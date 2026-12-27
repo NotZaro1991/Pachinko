@@ -1,0 +1,240 @@
+import { Volume2, VolumeX } from 'lucide-react';
+import { WORLD_METADATA, WORLD_ORDER } from '../game/EnvironmentRenderer';
+import type { AudioSettings, EnvironmentWorldId, GoddessCharacter } from '../types/game';
+
+interface SettingsScreenProps {
+  settings: AudioSettings;
+  character: GoddessCharacter;
+  activeWorld: EnvironmentWorldId;
+  onChange: (next: AudioSettings) => void;
+  onSelectWorld: (world: EnvironmentWorldId) => void;
+  onTestSfx: () => void;
+  onTestVoice: () => void;
+  onTestFeverAudio: () => void;
+}
+
+export function SettingsScreen({
+  settings,
+  character,
+  activeWorld,
+  onChange,
+  onSelectWorld,
+  onTestSfx,
+  onTestVoice,
+  onTestFeverAudio,
+}: SettingsScreenProps) {
+  const update = (patch: Partial<AudioSettings>) => {
+    onChange({ ...settings, ...patch });
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6">
+      <div>
+        <div className="text-xs font-medium tracking-widest text-pink-300/80">
+          การปรับแต่งระบบตู้ปาจิงโกะ
+        </div>
+        <h1 className="font-display mt-1 text-3xl font-bold text-white">ตั้งค่าตู้เกม</h1>
+      </div>
+
+      {/* Audio Mixer */}
+      <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-6 shadow-xl">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-white">มิกเซอร์เสียงและเสียงพากย์</h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              ปรับระดับเสียงดนตรีอาร์เคด เสียงลูกเหล็กกระทบหมุด เสียงพากย์เทพธิดา และเสียงบรรยากาศได้อิสระ
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => update({ muted: !settings.muted })}
+            className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/25 bg-pink-500/10 px-4 text-xs font-semibold text-pink-100 hover:bg-pink-500/20 whitespace-nowrap shrink-0"
+          >
+            {settings.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {settings.muted ? 'เปิดเสียงทั้งหมด' : 'ปิดเสียงทั้งหมด'}
+          </button>
+        </div>
+
+        <div className="mt-6 space-y-5">
+          <div>
+            <div className="flex justify-between text-xs">
+              <label htmlFor="musicVol" className="font-medium text-zinc-200">
+                ระดับเสียงดนตรีอาร์เคด
+              </label>
+              <span className="font-mono-num text-zinc-400">
+                {Math.round(settings.musicVolume * 100)}%
+              </span>
+            </div>
+            <input
+              id="musicVol"
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(settings.musicVolume * 100)}
+              onChange={(e) => update({ musicVolume: Number(e.target.value) / 100 })}
+              className="mt-2 h-2 w-full cursor-pointer accent-pink-500"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs">
+              <label htmlFor="sfxVol" className="font-medium text-zinc-200">
+                เสียงเอฟเฟกต์ (ยิงลูกเหล็ก, หมุด &amp; ช่องคะแนน)
+              </label>
+              <span className="font-mono-num text-zinc-400">
+                {Math.round(settings.sfxVolume * 100)}%
+              </span>
+            </div>
+            <input
+              id="sfxVol"
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(settings.sfxVolume * 100)}
+              onChange={(e) => update({ sfxVolume: Number(e.target.value) / 100 })}
+              className="mt-2 h-2 w-full cursor-pointer accent-sky-400"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs">
+              <label htmlFor="voiceVol" className="font-medium text-zinc-200">
+                ระดับเสียงพากย์ตัวละคร
+              </label>
+              <span className="font-mono-num text-zinc-400">
+                {Math.round(settings.voiceVolume * 100)}%
+              </span>
+            </div>
+            <input
+              id="voiceVol"
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(settings.voiceVolume * 100)}
+              onChange={(e) => update({ voiceVolume: Number(e.target.value) / 100 })}
+              className="mt-2 h-2 w-full cursor-pointer accent-amber-400"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs">
+              <label htmlFor="ambientVol" className="font-medium text-zinc-200">
+                เสียงบรรยากาศฉาก (สายน้ำ ฟองอากาศ สายลม &amp; ดอกไม้ไฟ)
+              </label>
+              <span className="font-mono-num text-zinc-400">
+                {Math.round(settings.ambientVolume * 100)}%
+              </span>
+            </div>
+            <input
+              id="ambientVol"
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(settings.ambientVolume * 100)}
+              onChange={(e) => update({ ambientVolume: Number(e.target.value) / 100 })}
+              className="mt-2 h-2 w-full cursor-pointer accent-emerald-400"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-5">
+          <button
+            type="button"
+            onClick={onTestSfx}
+            className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+          >
+            ทดสอบเสียงเข้าช่องคะแนน
+          </button>
+          <button
+            type="button"
+            onClick={onTestFeverAudio}
+            className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+          >
+            ทดสอบแตรโหมดฟีเวอร์
+          </button>
+          <button
+            type="button"
+            onClick={onTestVoice}
+            className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+          >
+            ทดสอบเสียง {character.name}
+          </button>
+        </div>
+      </section>
+
+      {/* Visual Lighting & Accessibility */}
+      <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-6 shadow-xl">
+        <h2 className="text-base font-semibold text-white">แสงไฟนีออน RGB และแอนิเมชัน</h2>
+
+        <div className="mt-5 space-y-5">
+          <div>
+            <div className="flex justify-between text-xs">
+              <label htmlFor="lightIntensity" className="font-medium text-zinc-200">
+                ความสว่างแสงนีออน RGB รอบตู้
+              </label>
+              <span className="font-mono-num text-zinc-400">
+                {Math.round(settings.lightingIntensity * 100)}%
+              </span>
+            </div>
+            <input
+              id="lightIntensity"
+              type="range"
+              min={25}
+              max={135}
+              value={Math.round(settings.lightingIntensity * 100)}
+              onChange={(e) => update({ lightingIntensity: Number(e.target.value) / 100 })}
+              className="mt-2 h-2 w-full cursor-pointer accent-purple-400"
+            />
+          </div>
+
+          <div className="border-t border-white/10 pt-4">
+            <div className="text-sm font-medium text-zinc-200">ฉากพื้นหลังแอนิเมชัน 3 มิติ / 2.5 มิติ</div>
+            <div className="mt-0.5 text-xs text-zinc-400">
+              สลับโลกบรรยากาศได้ทุกเวลา หรือเลือกเทพธิดาเพื่อจับคู่โลกประจำตัวโดยอัตโนมัติ
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {WORLD_ORDER.map((wid) => (
+                <button
+                  key={wid}
+                  type="button"
+                  onClick={() => onSelectWorld(wid)}
+                  className={`min-h-[38px] cursor-pointer rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    activeWorld === wid
+                      ? 'border-pink-400 bg-gradient-to-r from-pink-500 to-purple-500 text-white'
+                      : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10'
+                  }`}
+                >
+                  {WORLD_METADATA[wid].name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-white/10 pt-4">
+            <div>
+              <div className="text-sm font-medium text-zinc-200">โหมดลดการเคลื่อนไหว</div>
+              <div className="text-xs text-zinc-400">
+                ปิดเอฟเฟกต์แสงวิ่งต่อเนื่องและการลอยของภาพตัวละครเพื่อความสบายตา
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.reducedMotion}
+              onClick={() => update({ reducedMotion: !settings.reducedMotion })}
+              className={`h-7 w-12 cursor-pointer rounded-full transition-colors ${
+                settings.reducedMotion ? 'bg-pink-500' : 'bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`block h-5 w-5 rounded-full bg-white transition-transform ${
+                  settings.reducedMotion ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

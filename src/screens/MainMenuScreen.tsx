@@ -1,0 +1,360 @@
+import { Lock, Palette, Play, Shield, SlidersHorizontal, Trophy, User } from 'lucide-react';
+import {
+  NEON_PALETTES,
+  type NeonPaletteDef,
+  type NeonPaletteId,
+} from '../data/cabinetCustomization';
+import { FIVE_GODDESSES, isCharacterEffectivelyUnlocked } from '../data/characters';
+import { WORLD_METADATA, WORLD_ORDER } from '../game/EnvironmentRenderer';
+import type {
+  CharacterId,
+  EnvironmentWorldId,
+  GameConfig,
+  PlayerProfile,
+  ScreenId,
+} from '../types/game';
+
+interface MainMenuScreenProps {
+  profile: PlayerProfile;
+  config: GameConfig;
+  activeWorld: EnvironmentWorldId;
+  activeNeonPalette: NeonPaletteDef;
+  isAdmin: boolean;
+  onNavigate: (screen: ScreenId) => void;
+  onQuickSelectGoddess: (id: CharacterId) => void;
+  onSelectWorld: (world: EnvironmentWorldId) => void;
+  onSelectNeonPalette: (id: NeonPaletteId) => void;
+  onStartPlay: () => void;
+}
+
+export function MainMenuScreen({
+  profile,
+  config,
+  activeWorld,
+  activeNeonPalette,
+  isAdmin,
+  onNavigate,
+  onQuickSelectGoddess,
+  onSelectWorld,
+  onSelectNeonPalette,
+  onStartPlay,
+}: MainMenuScreenProps) {
+  const activeGoddess =
+    FIVE_GODDESSES.find((g) => g.id === profile.selectedCharacterId) || FIVE_GODDESSES[0];
+
+  const welcomeLine =
+    (activeGoddess.id === 'sakura' && config.characterDialogueOverrides.sakura) ||
+    activeGoddess.dialogues.greeting;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      {/* Hero Split */}
+      <section className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
+        {/* Left: Title, Active Goddess Greeting, Primary Launch CTA */}
+        <div
+          className="relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-[#0d0719]/88 p-6 backdrop-blur-md sm:p-8 lg:col-span-6"
+          style={{
+            borderColor: `${activeNeonPalette.primary}55`,
+            boxShadow: `0 12px 40px rgba(0,0,0,0.6), 0 0 28px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.18)')}`,
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="animate-neon-sheen pointer-events-none absolute inset-y-0 left-0 w-32"
+            style={{
+              background: `linear-gradient(90deg, transparent, ${activeNeonPalette.primary}26, rgba(255,255,255,0.18), transparent)`,
+            }}
+          />
+          <div className="relative z-10">
+            <div
+              className="text-xs font-bold tracking-wider"
+              style={{
+                color: activeNeonPalette.primary,
+                textShadow: `0 0 12px ${activeNeonPalette.glowRgba}`,
+              }}
+            >
+              ปาจิงโกะญี่ปุ่นระดับพรีเมียม · ระบบคะแนนจำลองเพื่อความบันเทิงเท่านั้น
+            </div>
+            <h1
+              className="font-display neon-text-flow mt-3 text-balance text-3xl font-extrabold leading-tight sm:text-5xl"
+              style={{
+                backgroundImage: activeNeonPalette.textGradient,
+                filter: `drop-shadow(0 0 16px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.55)')})`,
+              }}
+            >
+              ห้าเทพธิดา ปาจิงโกะ
+            </h1>
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-200 sm:text-base">
+              สัมผัสฟิสิกส์ลูกเหล็กสมจริง 10 เทพธิดาพร้อมอัลบั้มภาพ 7 มุมใบหน้าเดิม คันโยกหมุนปรับแรงยิง
+              ใบพัดความเร็วสูง 6 ตัว สกิลตู้ 10 แบบ ป้ายไฟนีออนฉายา 30 แบบ และฉากตู้ปลานีออน 3 มิติ
+            </p>
+
+            {/* Active Goddess Quote */}
+            <div className="mt-6 flex items-center gap-4 border-y border-white/10 py-4">
+              <img
+                src={activeGoddess.imagePath}
+                alt={activeGoddess.name}
+                referrerPolicy="no-referrer"
+                className="h-14 w-14 shrink-0 rounded-xl border border-pink-400/35 object-cover object-top"
+              />
+              <div className="min-w-0">
+                <div className="text-xs text-zinc-400">
+                  เทพธิดาประจำตู้ ·{' '}
+                  <span style={{ color: activeGoddess.primaryColor }} className="font-semibold">
+                    {activeGoddess.name} ({activeGoddess.japaneseName})
+                  </span>
+                </div>
+                <p className="mt-0.5 text-sm text-zinc-100">“{welcomeLine}”</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onStartPlay}
+              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
+              style={{
+                background: `linear-gradient(135deg, ${activeGoddess.primaryColor}, ${activeGoddess.secondaryColor})`,
+                boxShadow: `0 8px 26px ${activeGoddess.accentGlow.replace(/0\.\d+\)/, '0.45)')}`,
+              }}
+            >
+              <Play className="h-4 w-4 fill-current" />
+              เริ่มเล่นตู้ปาจิงโกะ
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('characters')}
+              className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-pink-400/30 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
+            >
+              เลือกเทพธิดา
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Interactive 10 Goddess Formation Showcase (2 rows × 5 columns) */}
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-pink-400/25 bg-[#0d0719]/88 p-3 backdrop-blur-md sm:grid-cols-5 lg:col-span-6">
+          {FIVE_GODDESSES.map((g) => {
+            const unlocked = isCharacterEffectivelyUnlocked(g.id, profile);
+            const selected = profile.selectedCharacterId === g.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() =>
+                  unlocked ? onQuickSelectGoddess(g.id) : onNavigate('characters')
+                }
+                className={`group relative flex min-h-[155px] cursor-pointer flex-col justify-end overflow-hidden rounded-xl border text-left transition-all duration-200 sm:min-h-[176px] ${
+                  selected
+                    ? 'border-pink-400/90 shadow-lg'
+                    : 'border-white/10 opacity-85 hover:opacity-100'
+                }`}
+                style={{
+                  boxShadow: selected ? `0 0 24px ${g.accentGlow}` : undefined,
+                }}
+              >
+                <img
+                  src={g.imagePath}
+                  alt={`${g.name} — ${g.title}`}
+                  referrerPolicy="no-referrer"
+                  className={`absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 ${
+                    selected ? 'scale-105' : 'group-hover:scale-105'
+                  } ${!unlocked ? 'grayscale-[60%] brightness-75' : ''}`}
+                />
+                <div className="relative z-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent p-2 pt-8">
+                  {!unlocked && (
+                    <Lock className="mb-0.5 h-3 w-3 text-amber-300" aria-label="ยังไม่ปลดล็อก" />
+                  )}
+                  <div className="font-display truncate text-xs font-bold text-white">
+                    {g.name}
+                  </div>
+                  <div className="text-[10px] text-zinc-300">{g.japaneseName}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Live 3D / 2.5D Animated Stage & Neon Lighting Color Selector */}
+      <section className="mt-6 space-y-4 rounded-2xl border border-pink-400/25 bg-[#0d0719]/84 p-4 backdrop-blur-md">
+        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+          <div>
+            <div className="text-xs font-semibold text-zinc-200">
+              ฉากหลังมีชีวิต ·{' '}
+              <span
+                style={{
+                  color: WORLD_METADATA[activeWorld].accentColor,
+                  textShadow: `0 0 10px ${WORLD_METADATA[activeWorld].accentColor}99`,
+                }}
+              >
+                {WORLD_METADATA[activeWorld].name} ({WORLD_METADATA[activeWorld].japaneseName})
+              </span>
+            </div>
+            <div className="mt-0.5 text-xs text-zinc-400">
+              {WORLD_METADATA[activeWorld].subtitle}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-black/50 p-1">
+            {WORLD_ORDER.map((wid) => {
+              const meta = WORLD_METADATA[wid];
+              const isSelected = activeWorld === wid;
+              return (
+                <button
+                  key={wid}
+                  type="button"
+                  onClick={() => onSelectWorld(wid)}
+                  className={`min-h-[34px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    isSelected ? 'bg-white text-zinc-950' : 'text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  {meta.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Live Neon Color & Lighting Theme Bar */}
+        <div className="flex flex-col justify-between gap-3 border-t border-white/10 pt-3.5 md:flex-row md:items-center">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <Palette className="h-4 w-4 shrink-0" style={{ color: activeNeonPalette.primary }} />
+            <span>
+              โทนสีไฟนีออนทั้งตู้ ·{' '}
+              <strong
+                style={{
+                  color: activeNeonPalette.primary,
+                  textShadow: `0 0 12px ${activeNeonPalette.glowRgba}`,
+                }}
+              >
+                {activeNeonPalette.name}
+              </strong>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {NEON_PALETTES.map((pal) => {
+              const isSelected = pal.id === activeNeonPalette.id;
+              return (
+                <button
+                  key={pal.id}
+                  type="button"
+                  onClick={() => onSelectNeonPalette(pal.id)}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0"
+                  style={{
+                    borderColor: isSelected ? pal.primary : 'rgba(255,255,255,0.14)',
+                    background: isSelected
+                      ? `linear-gradient(135deg, ${pal.primary}38, ${pal.secondary}30)`
+                      : 'rgba(255,255,255,0.04)',
+                    color: isSelected ? '#ffffff' : '#d4d4d8',
+                    boxShadow: isSelected
+                      ? `0 0 16px ${pal.glowRgba.replace(/0\.\d+\)/, '0.45)')}`
+                      : undefined,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{
+                      background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
+                      boxShadow: `0 0 8px ${pal.primary}`,
+                    }}
+                  />
+                  {pal.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Player Metrics Strip */}
+      <section className="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-pink-400/20 bg-[#0d0719]/82 p-5 backdrop-blur-md sm:grid-cols-4">
+        <div>
+          <div className="text-xs text-zinc-400">ชื่อผู้เล่น</div>
+          <div className="mt-1 truncate text-base font-semibold text-white">
+            {profile.displayName === 'Arcade Guest' ? 'ผู้เล่นทั่วไป' : profile.displayName}
+          </div>
+          <div className="mt-0.5 text-xs text-zinc-500">
+            {profile.isGuest ? 'โหมดผู้เล่นทั่วไป' : 'บัญชีคลาวด์เชื่อมต่อแล้ว'}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-zinc-400">คะแนนสะสมทั้งหมด</div>
+          <div className="font-mono-num neon-glow-gold mt-1 text-2xl font-bold text-amber-300">
+            {profile.totalPoints.toLocaleString()}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-zinc-400">สถิติสูงสุดต่อรอบ</div>
+          <div className="font-mono-num neon-glow-pink mt-1 text-2xl font-bold text-pink-300">
+            {profile.bestScore.toLocaleString()}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-zinc-400">ความคืบหน้าปลดล็อก</div>
+          <div className="font-mono-num neon-glow-cyan mt-1 text-2xl font-bold text-sky-300">
+            {FIVE_GODDESSES.filter((g) => isCharacterEffectivelyUnlocked(g.id, profile)).length}/
+            {FIVE_GODDESSES.length} · {profile.unlockedCollectibles.length}/8
+          </div>
+        </div>
+      </section>
+
+      {/* Direct Arcade Directory */}
+      <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('ranking')}
+          className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
+        >
+          <div>
+            <div className="text-sm font-semibold text-white">ตารางอันดับโลก</div>
+            <div className="mt-1 text-xs text-zinc-400">อันดับคะแนนที่ยืนยันจากเซิร์ฟเวอร์</div>
+          </div>
+          <Trophy className="h-5 w-5 text-amber-300 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('profile')}
+          className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
+        >
+          <div>
+            <div className="text-sm font-semibold text-white">โปรไฟล์ผู้เล่น</div>
+            <div className="mt-1 text-xs text-zinc-400">บัญชีคลาวด์และประวัติการเล่น</div>
+          </div>
+          <User className="h-5 w-5 text-sky-300 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('settings')}
+          className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
+        >
+          <div>
+            <div className="text-sm font-semibold text-white">ตั้งค่าตู้ปาจิงโกะ</div>
+            <div className="mt-1 text-xs text-zinc-400">เสียงเพลง เอฟเฟกต์ เสียงพากย์ และไฟ RGB</div>
+          </div>
+          <SlidersHorizontal className="h-5 w-5 text-pink-300 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate(isAdmin ? 'admin' : 'gallery')}
+          className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
+        >
+          <div>
+            <div className="text-sm font-semibold text-white">
+              {isAdmin ? 'แผงควบคุมผู้ดูแลระบบ' : 'แกลเลอรีสะสม'}
+            </div>
+            <div className="mt-1 text-xs text-zinc-400">
+              {isAdmin ? 'จัดการคะแนนช่องรางวัล ไฟตู้ และผู้เล่น' : 'ภาพเทพธิดา เสียงพากย์ และของสะสม'}
+            </div>
+          </div>
+          <Shield className="h-5 w-5 text-emerald-300 shrink-0" />
+        </button>
+      </section>
+    </div>
+  );
+}
