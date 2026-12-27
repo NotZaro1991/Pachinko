@@ -1,19 +1,33 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
+  BarChart3,
   Box,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
   Cog,
+  Coins,
+  Crown,
+  Gift,
+  Home,
   Lock,
+  Minus,
+  Moon,
   Palette,
-  SlidersHorizontal,
+  Plus,
+  Settings,
   Sparkles,
-  Users,
+  Square,
+  Star,
+  Target,
+  Timer,
+  Trophy,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
-import { CabinetNeonSign } from '../components/CabinetNeonSign';
 import {
   PachinkoBoard,
   type CabinetViewMode,
@@ -30,6 +44,11 @@ import { FIVE_GODDESSES } from '../data/characters';
 import { CABINET_CONFIG_MAP } from '../game/cabinets/cabinetConfigs';
 import type { CabinetId, RoundLedgerSnapshot, RoundState } from '../game/cabinets/types';
 import { WORLD_METADATA, WORLD_ORDER } from '../game/EnvironmentRenderer';
+import {
+  AUTO_SPEED_CONFIG,
+  type ArcadeSystemsController,
+  type AutoShootSpeed,
+} from '../hooks/useArcadeSystems';
 import type {
   AudioSettings,
   CharacterId,
@@ -39,11 +58,13 @@ import type {
   GateType,
   GoddessCharacter,
   PhysicsGateEvent,
+  ScreenId,
 } from '../types/game';
 import { preloadRosterPortraits } from '../utils/imagePreloader';
 
 interface GameplayScreenProps {
   boardRef: RefObject<PachinkoBoardHandle | null>;
+  arcade: ArcadeSystemsController;
   lockedCabinetId: CabinetId;
   roundState: RoundState;
   ledgerSnapshot: RoundLedgerSnapshot | null;
@@ -54,7 +75,7 @@ interface GameplayScreenProps {
   activeNeonPalette: NeonPaletteDef;
   config: GameConfig;
   gameMode: GameMode;
-  modeTimeLeft: number;
+  liveSessionScore: number;
   bestScore: number;
   totalPoints: number;
   combo: number;
@@ -73,11 +94,13 @@ interface GameplayScreenProps {
   recentEvents: PhysicsGateEvent[];
   paused: boolean;
   muted: boolean;
+  lowLightMode: boolean;
   audioSettings: AudioSettings;
   unlockedCharacterIds: CharacterId[];
   reactionTick: number;
   lastHitGateType: GateType | null;
   lightingIntensity: number;
+  onToggleLowLightMode: () => void;
   onSelectWorld: (world: EnvironmentWorldId) => void;
   onQuickSelectCharacter: (id: CharacterId) => void;
   onUpdateAudioSettings: (next: AudioSettings) => void;
@@ -120,10 +143,24 @@ interface GameplayScreenProps {
   onRefillTray: () => void;
   onFinishSession: () => void;
   onToggleMute: () => void;
+  onNavigate: (screen: ScreenId) => void;
 }
+
+type DockModalType = 'stats' | 'rewards' | 'settings' | null;
+
+function SakuraMark({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 2.2c1.4 0 2.6 1.7 2.8 4.1 2.2-1.1 4.2-.8 4.8.6.6 1.3-.4 3.2-2.5 4.4 2.1 1.1 3.1 2.9 2.5 4.3-.6 1.4-2.6 1.7-4.8.6-.2 2.4-1.4 4.1-2.8 4.1s-2.6-1.7-2.8-4.1c-2.2 1.1-4.2.8-4.8-.6-.6-1.4.4-3.2 2.5-4.3-2.1-1.2-3.1-3.1-2.5-4.4.6-1.4 2.6-1.7 4.8-.6.2-2.4 1.4-4.1 2.8-4.1zm0 7.6a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z" />
+    </svg>
+  );
+}
+
+const SPEED_ORDER: AutoShootSpeed[] = ['slow', 'normal', 'fast', 'turbo'];
 
 export function GameplayScreen({
   boardRef,
+  arcade,
   lockedCabinetId,
   roundState,
   ledgerSnapshot,
@@ -134,7 +171,7 @@ export function GameplayScreen({
   activeNeonPalette,
   config,
   gameMode,
-  modeTimeLeft,
+  liveSessionScore,
   bestScore,
   totalPoints,
   combo,
@@ -153,11 +190,13 @@ export function GameplayScreen({
   recentEvents,
   paused,
   muted,
+  lowLightMode,
   audioSettings,
   unlockedCharacterIds,
   reactionTick,
   lastHitGateType,
   lightingIntensity,
+  onToggleLowLightMode,
   onSelectWorld,
   onQuickSelectCharacter,
   onUpdateAudioSettings,
@@ -184,378 +223,566 @@ export function GameplayScreen({
   onRefillTray,
   onFinishSession,
   onToggleMute,
+  onNavigate,
 }: GameplayScreenProps) {
   const lockedCabinet = CABINET_CONFIG_MAP[lockedCabinetId] ?? CABINET_CONFIG_MAP[1];
-  const settledBalls = ledgerSnapshot?.settledBallCount ?? 0;
-  const launchedLedgerBalls = ledgerSnapshot?.launchedCount ?? ballsLaunched;
-  const activeLedgerBalls = ledgerSnapshot?.activeBallCount ?? activeBalls;
   const [cabinetView, setCabinetView] = useState<CabinetViewMode>('front');
-  const [characterDrawerOpen, setCharacterDrawerOpen] = useState(false);
-  const [audioPopoverOpen, setAudioPopoverOpen] = useState(false);
-  const [portraitReacting, setPortraitReacting] = useState(false);
+  const [dockModal, setDockModal] = useState<DockModalType>(null);
+  const [holdingMainShoot, setHoldingMainShoot] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const onLaunchRef = useRef(onLaunch);
 
-  // Warm all 10 goddess portraits for instant quick-switcher open
+  useEffect(() => {
+    onLaunchRef.current = onLaunch;
+  }, [onLaunch]);
+
+  // Preload all 10 goddess portraits for instant zero-flicker switching
   useEffect(() => {
     preloadRosterPortraits(FIVE_GODDESSES);
   }, []);
 
+  const isSettlingRound =
+    roundState === 'WAITING_FOR_BALLS' || roundState === 'SCORING' || roundState === 'RESULT';
+  const effectivePaused = paused || dockModal !== null;
+  const shootDisabled = effectivePaused || isSettlingRound;
+
+  // Press-and-hold firing on the giant circular SHOOT button (single guarded interval)
   useEffect(() => {
-    if (reactionTick <= 0) return;
-    setPortraitReacting(true);
-    const t = window.setTimeout(() => setPortraitReacting(false), 480);
-    return () => window.clearTimeout(t);
-  }, [reactionTick]);
+    if (!holdingMainShoot || shootDisabled || remainingBalls <= 0) {
+      if (holdTimerRef.current !== null) {
+        window.clearInterval(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      return;
+    }
 
-  const portraitImageSrc =
-    gameMode === 'super_fever'
-      ? character.poseImages?.secret_fever_halo || character.imagePath
-      : gameMode === 'fever'
-        ? character.poseImages?.midnight_erotic_aura || character.imagePath
-        : gameMode === 'bonus_challenge'
-          ? character.poseImages?.silk_glamour_zoom || character.imagePath
-          : gameMode === 'character_chance'
-            ? character.poseImages?.closeup_gaze || character.imagePath
-            : character.imagePath;
+    onLaunchRef.current();
+    const delayMs = activeSkill.id === 'rapid_storm' ? 120 : 220;
+    holdTimerRef.current = window.setInterval(() => {
+      onLaunchRef.current();
+    }, delayMs);
 
-  const portraitAnimClass = portraitReacting
-    ? 'animate-goddess-reaction'
-    : gameMode === 'super_fever'
-      ? 'animate-goddess-ultimate'
-      : gameMode === 'fever' || gameMode === 'bonus_challenge' || gameMode === 'character_chance'
-        ? 'animate-goddess-special'
-        : 'animate-goddess-idle';
+    return () => {
+      if (holdTimerRef.current !== null) {
+        window.clearInterval(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+    };
+  }, [holdingMainShoot, shootDisabled, remainingBalls, activeSkill.id]);
 
-  const modeLabel =
-    gameMode === 'super_fever'
-      ? `ซูเปอร์ฟีเวอร์ · ×3 (${modeTimeLeft} วิ)`
-      : gameMode === 'fever'
-        ? `โหมดฟีเวอร์ · ×2 (${modeTimeLeft} วิ)`
-        : gameMode === 'bonus_challenge'
-          ? 'โหมดโบนัสโคมทอง'
-          : gameMode === 'character_chance'
-            ? `โอกาสเทพธิดา · ×1.5 (${modeTimeLeft} วิ)`
-            : 'โหมดปกติ';
+  // Unlocked goddesses for < / > arrow navigation
+  const unlockedGoddesses = FIVE_GODDESSES.filter((g) => {
+    const req = config.characterUnlockOverrides[g.id] ?? g.unlockPoints;
+    return req === 0 || unlockedCharacterIds.includes(g.id) || totalPoints >= req;
+  });
+
+  const handleCycleCharacter = (direction: -1 | 1) => {
+    if (unlockedGoddesses.length <= 1) return;
+    const idx = unlockedGoddesses.findIndex((g) => g.id === character.id);
+    const nextIdx =
+      (idx + direction + unlockedGoddesses.length) % unlockedGoddesses.length;
+    onQuickSelectCharacter(unlockedGoddesses[nextIdx].id);
+  };
+
+  const displayTotalScore = totalPoints + liveSessionScore;
+  const anySpecialRunning = arcade.activeShootMode !== null;
+
+  const statusColorClass =
+    arcade.systemStatus === 'Bonus Active'
+      ? 'text-amber-300'
+      : arcade.systemStatus === 'Running'
+        ? 'text-emerald-300'
+        : arcade.systemStatus === 'Bonus Expired'
+          ? 'text-rose-300'
+          : arcade.systemStatus === 'Completed'
+            ? 'text-sky-300'
+            : arcade.systemStatus === 'Paused'
+              ? 'text-zinc-400'
+              : 'text-pink-200';
+
+  const statusThaiLabel: Record<typeof arcade.systemStatus, string> = {
+    Ready: 'Ready · พร้อมยิง',
+    Running: 'Running · กำลังยิง',
+    Paused: 'Paused · หยุดชั่วคราว',
+    Completed: 'Completed · ครบจำนวนแล้ว',
+    'Bonus Active': 'Bonus Active · โบนัสทำงาน',
+    'Bonus Expired': 'Bonus Expired · โบนัสหมดเวลา',
+  };
 
   return (
-    <div className="mx-auto w-full max-w-[1640px] overscroll-y-contain px-2.5 pb-10 pt-3 sm:px-5 lg:px-6">
-      {/* Illuminated Multi-Color Neon Japanese Arcade Marquee Header */}
-      <div
-        className="relative mb-3 overflow-hidden rounded-2xl border bg-[#0c0618]/90 shadow-xl backdrop-blur-md"
-        style={{
-          borderColor: `${activeNeonPalette.primary}55`,
-          boxShadow: `0 8px 34px rgba(0,0,0,0.65), 0 0 26px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.24)')}, inset 0 1px 0 rgba(255,255,255,0.16)`,
-        }}
-      >
-        <div
-          aria-hidden="true"
-          className="animate-neon-sheen pointer-events-none absolute inset-y-0 left-0 w-36"
-          style={{
-            background: `linear-gradient(90deg, transparent, ${activeNeonPalette.primary}2c, rgba(255,255,255,0.2), transparent)`,
-          }}
-        />
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-[#1a092c]/90 via-[#2a0c3d]/75 to-[#120822]/90 px-4 py-2">
-          <div className="flex items-center gap-3">
-            <span
-              className="font-display neon-text-flow text-xs font-extrabold tracking-wider sm:text-sm"
-              style={{
-                backgroundImage: activeNeonPalette.textGradient,
-                filter: `drop-shadow(0 0 10px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.65)')})`,
-              }}
-            >
-              ห้าเทพธิดา ปาจิงโกะญี่ปุ่น — ตู้นีออนเรืองแสง
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
-            <button
-              type="button"
-              onClick={() =>
-                setCabinetView((v) => (v === 'front' ? 'side' : 'front'))
-              }
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap shrink-0 ${
-                cabinetView === 'side'
-                  ? 'border-cyan-300/80 bg-cyan-500/25 text-cyan-100 shadow-[0_0_14px_rgba(56,189,248,0.4)]'
-                  : 'border-white/20 bg-white/8 text-zinc-100 hover:bg-white/15'
-              }`}
-            >
-              <Box className="h-3.5 w-3.5 text-cyan-300" />
-              {cabinetView === 'side' ? 'มุมมอง 2.5D ด้านข้าง' : 'มุมมองหน้าตรง'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCharacterDrawerOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-pink-400/50 bg-pink-500/20 px-2.5 py-1 text-[11px] font-semibold text-pink-100 transition-transform active:scale-95 hover:bg-pink-500/30 whitespace-nowrap shrink-0"
-            >
-              <Users className="h-3.5 w-3.5 text-pink-300" />
-              เปลี่ยนเทพธิดา
-            </button>
-            <button
-              type="button"
-              onClick={onCycleNeonPalette}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold text-white transition-transform active:scale-95 whitespace-nowrap shrink-0"
-              style={{
-                borderColor: `${activeNeonPalette.primary}88`,
-                background: `linear-gradient(135deg, ${activeNeonPalette.primary}30, ${activeNeonPalette.secondary}28)`,
-                boxShadow: `0 0 12px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.32)')}`,
-              }}
-            >
-              <Palette className="h-3.5 w-3.5" style={{ color: activeNeonPalette.primary }} />
-              สีไฟ: {activeNeonPalette.name}
-            </button>
-            <div className="hidden lg:block">
-              ฉากหลัง:{' '}
-              <strong
-                style={{
-                  color: WORLD_METADATA[activeWorld].accentColor,
-                  textShadow: `0 0 10px ${WORLD_METADATA[activeWorld].accentColor}88`,
-                }}
-              >
-                {WORLD_METADATA[activeWorld].name}
-              </strong>
+    <div
+      className={`mx-auto flex w-full max-w-[1620px] flex-1 flex-col overscroll-y-contain px-2.5 pb-6 pt-2.5 sm:px-5 lg:px-6 ${
+        lowLightMode ? 'low-light-mode' : ''
+      } ${audioSettings.reducedMotion ? 'reduce-motion' : ''}`}
+    >
+      {/* ====================================================================
+          TOP ARCADE BANNER — Matches Reference Mockup Header
+         ================================================================== */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-fuchsia-400/25 bg-[#120824]/92 px-4 py-2.5 shadow-xl">
+        <div className="flex items-center gap-2.5">
+          <SakuraMark className="h-7 w-7 shrink-0 text-pink-400" />
+          <div>
+            <div className="text-[10px] font-bold tracking-[0.22em] text-pink-200/85">
+              JAPANESE BEAUTY
             </div>
+            <h1
+              className="font-display text-xl font-black leading-none tracking-wider text-white sm:text-2xl"
+              style={{
+                textShadow: lowLightMode
+                  ? 'none'
+                  : '0 0 14px rgba(244,114,182,0.55), 0 1px 2px #000',
+              }}
+            >
+              PACHINKO
+            </h1>
           </div>
         </div>
 
-        {/* Live Arcade Telemetry Row (Locked Random Cabinet + Ball Journey Status — Zero Early Final Score) */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-3 text-xs sm:gap-5">
-            <div className="flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: lockedCabinet.accentColor }} />
-              <span className="text-zinc-400">ตู้สุ่มล็อกประจำรอบ:</span>
-              <strong
-                className="font-mono-num text-sm font-extrabold"
-                style={{ color: lockedCabinet.accentColor }}
-              >
-                {lockedCabinet.code}
-              </strong>
-              <span className="hidden font-semibold text-white sm:inline">
-                · {lockedCabinet.thaiName}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="text-right">
+            <div className="text-xs font-bold text-pink-100 sm:text-sm">
+              ยิงสนุก ลุ้นรับโบนัส{' '}
+              <span className="font-mono-num text-base font-black text-amber-300 sm:text-lg">
+                คูณได้สูงสุด x4
               </span>
             </div>
-            <span aria-hidden="true" className="hidden text-zinc-700 sm:inline">
-              |
-            </span>
-            <div>
-              <span className="text-zinc-400">สถานะลูกเหล็ก</span>{' '}
-              <strong className="font-mono-num ml-1 text-sm font-bold text-cyan-200">
-                เข้าช่อง {settledBalls}/{launchedLedgerBalls}
-              </strong>
-              {activeLedgerBalls > 0 && (
-                <span className="ml-1.5 text-[11px] font-semibold text-amber-300">
-                  (เคลื่อนที่ {activeLedgerBalls})
-                </span>
-              )}
-            </div>
-            <span aria-hidden="true" className="hidden text-zinc-700 md:inline">
-              |
-            </span>
-            <div className="hidden md:block">
-              <span className="text-zinc-400">คะแนนรอบนี้</span>{' '}
-              <strong className="ml-1 text-xs font-bold text-pink-200">
-                {roundState === 'WAITING_FOR_BALLS'
-                  ? 'รอลูกสุดท้ายเข้าช่องครบ...'
-                  : roundState === 'SCORING'
-                    ? 'กำลังสรุปคะแนนสุทธิ...'
-                    : 'สรุปเมื่อจบลูกสุดท้าย'}
-              </strong>
-            </div>
-            <span aria-hidden="true" className="hidden text-zinc-700 lg:inline">
-              |
-            </span>
-            <div className="hidden lg:block">
-              <span className="text-zinc-400">สถิติสูงสุด</span>{' '}
-              <strong className="font-mono-num neon-glow-gold ml-1 text-sm font-bold text-amber-300">
-                {bestScore.toLocaleString()}
-              </strong>
+            <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-zinc-400">
+              <span className="font-semibold" style={{ color: lockedCabinet.accentColor }}>
+                {lockedCabinet.code} · {lockedCabinet.thaiName}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>สุ่มล็อกประจำรอบ</span>
+              <span aria-hidden="true">·</span>
+              <span>{activeNeonTitle.title}</span>
             </div>
           </div>
 
-          <div className="relative flex items-center gap-2">
-            <span
-              className="font-mono-num text-xs font-extrabold tracking-wide"
-              style={{
-                color:
-                  gameMode === 'super_fever'
-                    ? '#fbbf24'
-                    : gameMode === 'fever'
-                      ? '#00f0ff'
-                      : gameMode === 'character_chance'
-                        ? character.primaryColor
-                        : activeNeonPalette.primary,
-                textShadow: `0 0 12px ${
-                  gameMode === 'super_fever'
-                    ? 'rgba(251,191,36,0.9)'
-                    : gameMode === 'fever'
-                      ? 'rgba(0,240,255,0.9)'
-                      : activeNeonPalette.glowRgba
-                }`,
-              }}
-            >
-              {modeLabel}
-            </span>
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setAudioPopoverOpen((v) => !v)}
-              aria-label="ปรับระดับเสียงด่วน"
-              className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition-colors ${
-                audioPopoverOpen
-                  ? 'border-pink-400/70 bg-pink-500/25 text-pink-100'
-                  : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10'
+              onClick={() => setCabinetView((v) => (v === 'front' ? 'side' : 'front'))}
+              className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                cabinetView === 'side'
+                  ? 'border-sky-400/70 bg-sky-500/20 text-sky-100'
+                  : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/12'
               }`}
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <Box className="h-3.5 w-3.5 text-sky-300" />
+              {cabinetView === 'side' ? '2.5D' : 'หน้าตรง'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleLowLightMode}
+              className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                lowLightMode
+                  ? 'border-amber-300/70 bg-amber-500/20 text-amber-100'
+                  : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/12'
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5 text-amber-300" />
+              {lowLightMode ? 'ลดแสง: เปิด' : 'โหมดลดแสง'}
             </button>
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'เปิดเสียง' : 'ปิดเสียง'}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/12"
             >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-emerald-300" />}
             </button>
           </div>
         </div>
-
-        {/* Inline Quick Audio Mixer Strip (Expandable right inside header without leaving gameplay) */}
-        {audioPopoverOpen && (
-          <div className="relative z-20 border-t border-white/10 bg-[#0a0516]/95 px-4 py-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {[
-                { key: 'musicVolume' as const, label: 'ดนตรีประกอบ' },
-                { key: 'sfxVolume' as const, label: 'เอฟเฟกต์ลูกเหล็ก' },
-                { key: 'voiceVolume' as const, label: 'เสียงพากย์เทพธิดา' },
-                { key: 'ambientVolume' as const, label: 'บรรยากาศฉาก' },
-              ].map((slider) => (
-                <label key={slider.key} className="flex flex-col gap-1 text-[11px] text-zinc-300">
-                  <div className="flex items-center justify-between">
-                    <span>{slider.label}</span>
-                    <span className="font-mono-num text-pink-200">
-                      {Math.round(audioSettings[slider.key] * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={audioSettings[slider.key]}
-                    onChange={(e) =>
-                      onUpdateAudioSettings({
-                        ...audioSettings,
-                        [slider.key]: Number(e.target.value),
-                      })
-                    }
-                    className="h-1.5 w-full cursor-pointer accent-pink-500"
-                  />
-                </label>
-              ))}
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[11px]">
-                <span className="text-zinc-300">ลดการสั่นและแสงวาบ</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateAudioSettings({
-                      ...audioSettings,
-                      reducedMotion: !audioSettings.reducedMotion,
-                    })
-                  }
-                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                    audioSettings.reducedMotion
-                      ? 'bg-emerald-400 text-zinc-950'
-                      : 'bg-white/10 text-zinc-200 hover:bg-white/20'
-                  }`}
-                >
-                  {audioSettings.reducedMotion ? 'เปิดอยู่' : 'ปิด'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Main Responsive 3-Column Arcade Cabinet Layout (Full Chrome Japanese Pachinko Centerpiece) */}
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-        {/* Left Cabinet Wing: Active Goddess Portrait, Dialogue, Fever Gauge & Combo */}
-        <aside className="order-2 flex flex-col gap-4 xl:order-1 xl:col-span-3">
-          <div className="overflow-hidden rounded-2xl border border-pink-400/20 bg-[#0d0719]/88 backdrop-blur-md">
-            <div className="relative aspect-[3/4] max-h-[320px] w-full overflow-hidden bg-zinc-900">
-              <img
-                src={portraitImageSrc}
-                alt={character.name}
-                referrerPolicy="no-referrer"
-                className={`h-full w-full object-cover object-top transition-transform duration-300 ${portraitAnimClass}`}
-              />
-              <button
-                type="button"
-                onClick={() => setCharacterDrawerOpen(true)}
-                className="absolute right-2.5 top-2.5 z-10 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/25 bg-black/70 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md transition-colors hover:bg-pink-500/80"
-              >
-                <Users className="h-3 w-3" />
-                เปลี่ยนตัว
-              </button>
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/65 to-transparent p-4 pt-12">
-                <div className="text-xs text-pink-200/90">
-                  {character.element} · {character.japaneseName}
-                </div>
-                <div className="font-display text-xl font-bold text-white">{character.name}</div>
-              </div>
-            </div>
-            <div className="p-4">
-              <p className="text-xs leading-relaxed text-zinc-200">“{stageDialogue}”</p>
-            </div>
-          </div>
-
-          {/* Fever Gauge & Combo Panel */}
-          <div className="rounded-2xl border border-pink-400/20 bg-[#0d0719]/88 p-4 backdrop-blur-md">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-zinc-200">เกจพลังฟีเวอร์</span>
-              <span className="font-mono-num font-bold text-pink-300">
-                {Math.min(100, Math.round(feverGauge))}%
+      {/* ====================================================================
+          MAIN 3-COLUMN ARCADE LAYOUT (LEFT · CENTER CABINET · RIGHT)
+         ================================================================== */}
+      <div className="grid flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-12">
+        {/* ======================== LEFT COLUMN ======================== */}
+        <aside className="order-2 flex flex-col gap-3.5 xl:order-1 xl:col-span-3">
+          {/* 1. เลือกตัวละคร (Character Selector Card with < > & 10 Thumbnails) */}
+          <section className="ng-arcade-panel overflow-hidden rounded-2xl p-3.5">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-white">
+                <Crown className="h-4 w-4 text-amber-300" />
+                เลือกตัวละคร
+              </h2>
+              <span className="text-[11px] font-semibold text-pink-200">
+                {character.name} · {character.japaneseName}
               </span>
             </div>
-            <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${Math.min(100, feverGauge)}%`,
-                  background:
-                    gameMode === 'super_fever'
-                      ? 'linear-gradient(90deg, #fbbf24, #ff2e97, #38bdf8)'
-                      : `linear-gradient(90deg, ${character.primaryColor}, #c084fc, ${character.secondaryColor})`,
-                }}
-              />
-            </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
-              สะสมครบ 100% หรือยิงเข้าช่องฟีเวอร์ตรงกลางเพื่อเปิดโหมดฟีเวอร์ ×2 และยิงเข้าช่องซูเปอร์ระหว่างฟีเวอร์เพื่อเปิดซูเปอร์ฟีเวอร์ ×3!
-            </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
-              <div>
-                <div className="text-[11px] text-zinc-400">คอมโบปัจจุบัน</div>
-                <div className="font-mono-num neon-glow-pink text-xl font-extrabold text-white">
-                  {combo}×
+            {/* Large Selected Portrait with < / > Navigation Arrows */}
+            <div className="relative aspect-[4/4.3] max-h-[250px] w-full overflow-hidden rounded-xl border border-fuchsia-300/35 bg-[#0a0515]">
+              <img
+                src={character.imagePath}
+                alt={character.name}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover object-top transition-transform duration-300"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/88 via-black/45 to-transparent"
+              />
+
+              <button
+                type="button"
+                onClick={() => handleCycleCharacter(-1)}
+                aria-label="ตัวละครก่อนหน้า"
+                className="absolute bottom-3 left-2.5 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-fuchsia-300/60 bg-[#1a0b33]/90 text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCycleCharacter(1)}
+                aria-label="ตัวละครถัดไป"
+                className="absolute bottom-3 right-2.5 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-fuchsia-300/60 bg-[#1a0b33]/90 text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+
+              <div className="pointer-events-none absolute inset-x-12 bottom-2.5 text-center">
+                <div className="truncate text-xs font-extrabold text-white">{character.name}</div>
+                <div className="truncate text-[10px] text-pink-200/90">{character.element}</div>
+              </div>
+            </div>
+
+            {/* 10 Goddess Thumbnail Selector Strip (2 rows x 5 columns) */}
+            <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+              {FIVE_GODDESSES.map((g) => {
+                const isSelected = g.id === character.id;
+                const req = config.characterUnlockOverrides[g.id] ?? g.unlockPoints;
+                const isUnlocked =
+                  req === 0 || unlockedCharacterIds.includes(g.id) || totalPoints >= req;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    disabled={!isUnlocked}
+                    title={
+                      isUnlocked
+                        ? `${g.name} (${g.japaneseName})`
+                        : `${g.name} · ปลดล็อกที่ ${req.toLocaleString()} แต้ม`
+                    }
+                    onClick={() => onQuickSelectCharacter(g.id)}
+                    className={`group relative aspect-[3/3.6] overflow-hidden rounded-lg border-2 transition-all ${
+                      isSelected
+                        ? 'border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
+                        : isUnlocked
+                          ? 'cursor-pointer border-white/15 hover:border-pink-300/70'
+                          : 'cursor-not-allowed border-white/10 opacity-45'
+                    }`}
+                  >
+                    <img
+                      src={g.imagePath}
+                      alt={g.name}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover object-top"
+                    />
+                    {!isUnlocked && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-amber-200">
+                        <Lock className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    {isSelected && (
+                      <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-300 text-zinc-950">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 2. โหมดการยิงพิเศษ (4 Special Shooting Modes — Custom, Interval, Auto, Bonus) */}
+          <section className="ng-arcade-panel rounded-2xl p-3.5">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-white">
+                <Target className="h-4 w-4 text-amber-300" />
+                โหมดการยิงพิเศษ
+              </h2>
+              {anySpecialRunning && (
+                <button
+                  type="button"
+                  onClick={() => arcade.stopAllShooting('หยุดโหมดการยิงพิเศษแล้ว')}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-400/60 bg-rose-500/25 px-2 py-0.5 text-[11px] font-bold text-rose-100 hover:bg-rose-500/40 whitespace-nowrap"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  STOP
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              {/* MODE A: CUSTOM SHOOT (1–10 shots, default 3) */}
+              <div
+                className={`rounded-xl border p-2.5 transition-colors ${
+                  arcade.activeShootMode === 'custom'
+                    ? 'border-amber-300 bg-amber-500/18'
+                    : 'border-amber-400/40 bg-gradient-to-r from-amber-500/14 via-amber-500/8 to-transparent'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={shootDisabled}
+                    onClick={() =>
+                      arcade.activeShootMode === 'custom'
+                        ? arcade.stopAllShooting('หยุดยิงกำหนดจำนวนแล้ว')
+                        : arcade.startCustomShoot()
+                    }
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left disabled:opacity-50"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-300/50 bg-amber-400/20 text-amber-200">
+                      <Target className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-extrabold text-amber-100">
+                        ยิงทีละ {arcade.customShotCount} กำหนดได้
+                      </div>
+                      <div className="text-[10px] text-amber-200/80">
+                        {arcade.activeShootMode === 'custom'
+                          ? `กำลังยิง ${arcade.customShotsFired}/${arcade.customShotsTarget} ครั้ง`
+                          : '(1-10 ครั้ง · กดเพื่อยิง)'}
+                      </div>
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="ลดจำนวนยิง"
+                      onClick={() => arcade.setCustomShotCount(arcade.customShotCount - 1)}
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-amber-300/35 bg-black/40 text-amber-200 hover:bg-amber-400/20"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="font-mono-num w-5 text-center text-xs font-black text-white">
+                      {arcade.customShotCount}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="เพิ่มจำนวนยิง"
+                      onClick={() => arcade.setCustomShotCount(arcade.customShotCount + 1)}
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-amber-300/35 bg-black/40 text-amber-200 hover:bg-amber-400/20"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-[11px] text-zinc-400">คอมโบสูงสุด</div>
-                <div className="font-mono-num neon-glow-gold text-xl font-extrabold text-amber-300">
-                  {maxCombo}×
+
+              {/* MODE B: INTERVAL SHOOT (1–10s default 3s, 1–10 rounds default 3) */}
+              <div
+                className={`rounded-xl border p-2.5 transition-colors ${
+                  arcade.activeShootMode === 'interval'
+                    ? 'border-sky-300 bg-sky-500/20'
+                    : 'border-sky-400/40 bg-gradient-to-r from-sky-500/14 via-sky-500/8 to-transparent'
+                }`}
+              >
+                <button
+                  type="button"
+                  disabled={shootDisabled}
+                  onClick={() =>
+                    arcade.activeShootMode === 'interval'
+                      ? arcade.stopAllShooting('หยุดยิงตามช่วงเวลาแล้ว')
+                      : arcade.startIntervalShoot()
+                  }
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 text-left disabled:opacity-50"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-300/50 bg-sky-400/20 text-sky-200">
+                      <Clock className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-extrabold text-sky-100">
+                        ยิงทุก {arcade.intervalSeconds} วินาที ({arcade.intervalRounds} ครั้ง)
+                      </div>
+                      <div className="text-[10px] text-sky-200/85">
+                        {arcade.activeShootMode === 'interval'
+                          ? `รอบ ${arcade.intervalCurrentRound}/${arcade.intervalRounds} · ถัดไปใน ${arcade.intervalCountdownSec} วิ`
+                          : '(ตั้งค่า 1-10 วิ / 1-10 รอบ)'}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-sky-300" />
+                </button>
+
+                <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2 text-[10px]">
+                  <div className="flex items-center justify-between rounded-md bg-black/35 px-1.5 py-1">
+                    <span className="text-zinc-400">ทุก(วิ)</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="ลดวินาที"
+                        onClick={() => arcade.setIntervalSeconds(arcade.intervalSeconds - 1)}
+                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded bg-white/10 text-sky-200 hover:bg-white/20"
+                      >
+                        -
+                      </button>
+                      <span className="font-mono-num w-4 text-center font-bold text-white">
+                        {arcade.intervalSeconds}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="เพิ่มวินาที"
+                        onClick={() => arcade.setIntervalSeconds(arcade.intervalSeconds + 1)}
+                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded bg-white/10 text-sky-200 hover:bg-white/20"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between rounded-md bg-black/35 px-1.5 py-1">
+                    <span className="text-zinc-400">รอบ</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="ลดจำนวนรอบ"
+                        onClick={() => arcade.setIntervalRounds(arcade.intervalRounds - 1)}
+                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded bg-white/10 text-sky-200 hover:bg-white/20"
+                      >
+                        -
+                      </button>
+                      <span className="font-mono-num w-4 text-center font-bold text-white">
+                        {arcade.intervalRounds}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="เพิ่มจำนวนรอบ"
+                        onClick={() => arcade.setIntervalRounds(arcade.intervalRounds + 1)}
+                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded bg-white/10 text-sky-200 hover:bg-white/20"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* MODE C: AUTO SHOOT (Continuous with selectable speed + START/STOP) */}
+              <div
+                className={`rounded-xl border p-2.5 transition-colors ${
+                  arcade.activeShootMode === 'auto'
+                    ? 'border-emerald-300 bg-emerald-500/20'
+                    : 'border-emerald-400/40 bg-gradient-to-r from-emerald-500/14 via-emerald-500/8 to-transparent'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={shootDisabled}
+                    onClick={arcade.toggleAutoShoot}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left disabled:opacity-50"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-300/50 bg-emerald-400/20 text-emerald-200">
+                      <Zap className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-extrabold text-emerald-100">
+                        ยิงต่อเนื่องอัตโนมัติ
+                      </div>
+                      <div className="text-[10px] text-emerald-200/85">
+                        {arcade.activeShootMode === 'auto'
+                          ? `กำลังทำงาน · ความเร็ว ${AUTO_SPEED_CONFIG[arcade.autoSpeed].label}`
+                          : '(เลือกความเร็วได้ · กดเริ่ม/หยุด)'}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={shootDisabled}
+                    onClick={arcade.toggleAutoShoot}
+                    className={`min-h-[30px] cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-black transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 ${
+                      arcade.activeShootMode === 'auto'
+                        ? 'bg-rose-500 text-white hover:bg-rose-400'
+                        : 'bg-emerald-400 text-zinc-950 hover:bg-emerald-300'
+                    }`}
+                  >
+                    {arcade.activeShootMode === 'auto' ? 'STOP' : 'START'}
+                  </button>
+                </div>
+
+                <div className="mt-2 grid grid-cols-4 gap-1 border-t border-white/10 pt-2">
+                  {SPEED_ORDER.map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => arcade.setAutoSpeed(spd)}
+                      className={`min-h-[26px] cursor-pointer rounded-md text-[10px] font-bold transition-colors ${
+                        arcade.autoSpeed === spd
+                          ? 'bg-emerald-400 text-zinc-950'
+                          : 'bg-black/35 text-zinc-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {AUTO_SPEED_CONFIG[spd].label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
-          </div>
+          </section>
+
+          {/* 3. ตัวคูณโบนัส (x2 / x3 / x4 Smooth Status Tiles) */}
+          <section className="ng-arcade-panel rounded-2xl p-3.5">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-white">
+                <Crown className="h-4 w-4 text-amber-300" />
+                ตัวคูณโบนัส
+              </h2>
+              <span className="font-mono-num text-xs font-bold text-amber-300">
+                ใช้งาน: x{arcade.activeMultiplier}
+              </span>
+            </div>
+
+            <div
+              key={`left-mult-${arcade.multiplierPulseKey}`}
+              className="animate-multiplier-smooth grid grid-cols-3 gap-2"
+            >
+              {([
+                {
+                  val: 2 as const,
+                  activeClass:
+                    'border-amber-300 bg-amber-500/25 text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.35)]',
+                  idleClass: 'border-amber-400/25 bg-amber-500/8 text-amber-300/65',
+                },
+                {
+                  val: 3 as const,
+                  activeClass:
+                    'border-sky-300 bg-sky-500/25 text-sky-100 shadow-[0_0_16px_rgba(56,189,248,0.38)]',
+                  idleClass: 'border-sky-400/25 bg-sky-500/8 text-sky-300/65',
+                },
+                {
+                  val: 4 as const,
+                  activeClass:
+                    'border-fuchsia-300 bg-fuchsia-500/30 text-fuchsia-100 shadow-[0_0_18px_rgba(217,70,239,0.42)]',
+                  idleClass: 'border-fuchsia-400/25 bg-fuchsia-500/8 text-fuchsia-300/65',
+                },
+              ]).map((item) => {
+                const isActive = arcade.activeMultiplier === item.val;
+                return (
+                  <div
+                    key={item.val}
+                    className={`flex flex-col items-center justify-center rounded-xl border-2 py-2.5 transition-all duration-300 ${
+                      isActive ? `${item.activeClass} scale-[1.03]` : item.idleClass
+                    }`}
+                  >
+                    <span className="font-mono-num text-2xl font-black leading-none">
+                      x{item.val}
+                    </span>
+                    <span className="mt-1 text-[9px] font-bold">
+                      {isActive ? 'กำลังคูณ' : item.val === 2 ? 'คอมโบ/พร' : item.val === 3 ? 'ฟีเวอร์' : 'สูงสุด'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </aside>
 
-        {/* Center: Glowing Neon Title Sign + Unified Chrome Japanese Pachinko Cabinet */}
-        <main className="order-1 flex flex-col gap-3 xl:order-2 xl:col-span-6">
-          <CabinetNeonSign
-            neonTitle={activeNeonTitle}
-            activeSkill={activeSkill}
-            neonPalette={activeNeonPalette}
-            onOpenTitlePicker={onOpenTitlePicker}
-            onOpenSkillPicker={onOpenSkillPicker}
-            onCycleNeonPalette={onCycleNeonPalette}
-          />
-
+        {/* ======================== CENTER COLUMN (SOLID 3D CABINET) ======================== */}
+        <main className="order-1 flex flex-col xl:order-2 xl:col-span-6">
           <div className="pachinko-stage-perspective">
             <div
               className={`pachinko-cabinet-3d flex flex-col ${
@@ -571,13 +798,23 @@ export function GameplayScreen({
                 activeSkillId={activeSkill.id as CabinetSkillId}
                 neonPalette={activeNeonPalette}
                 gameMode={gameMode}
+                activeMultiplier={arcade.activeMultiplier}
+                multiplierPulseKey={arcade.multiplierPulseKey}
+                distanceMeters={arcade.distanceMeters}
+                targetDistanceMeters={arcade.targetDistanceMeters}
+                distanceProgressPct={arcade.distanceProgressPct}
+                bonusActive={arcade.bonusActive}
+                bonusExpired={arcade.bonusExpired}
+                bonusTimeFormatted={arcade.bonusTimeFormatted}
+                bonusCharges={arcade.bonusCharges}
+                lowLightMode={lowLightMode}
                 cabinetView={cabinetView}
                 reducedMotion={audioSettings.reducedMotion}
                 reactionTick={reactionTick}
                 lastHitGateType={lastHitGateType}
                 combo={combo}
                 feverGauge={feverGauge}
-                paused={paused || characterDrawerOpen}
+                paused={effectivePaused}
                 lightingIntensity={lightingIntensity}
                 windmillSpeed={windmillSpeed}
                 stageDialogue={stageDialogue}
@@ -607,7 +844,7 @@ export function GameplayScreen({
                 windmillSpeed={windmillSpeed}
                 rapidFireActive={activeSkill.id === 'rapid_storm'}
                 roundState={roundState}
-                disabled={paused || characterDrawerOpen}
+                disabled={effectivePaused}
                 onInsertCoin={onInsertCoin}
                 onBallsPerCoinChange={onBallsPerCoinChange}
                 onReleaseCountChange={onReleaseCountChange}
@@ -621,311 +858,661 @@ export function GameplayScreen({
           </div>
         </main>
 
-        {/* Right Cabinet Wing: Locked Mechanical Cabinet Info, Skills, World Switcher, Paytables & Hit Log */}
-        <aside className="order-3 flex flex-col gap-4 xl:col-span-3">
-          {/* Locked Random Mechanical Cabinet Specification Card (Strictly Read-Only — Zero Manual Switching) */}
-          <div
-            className="rounded-2xl border bg-[#0d0719]/90 p-4 backdrop-blur-md"
-            style={{
-              borderColor: `${lockedCabinet.accentColor}55`,
-              boxShadow: `0 0 22px ${lockedCabinet.accentColor}22`,
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: lockedCabinet.accentColor }}>
-                <Cog className="h-3.5 w-3.5 animate-spin [animation-duration:8s]" />
-                <span>{lockedCabinet.code} · ล็อกตลอดรอบ</span>
+        {/* ======================== RIGHT COLUMN ======================== */}
+        <aside className="order-3 flex flex-col gap-3.5 xl:col-span-3">
+          {/* 1. Score & Telemetry Card (คะแนนรวม / คะแนนรอบนี้ / เหรียญที่ใช้ / เวลาที่เล่น / ระยะ / โบนัส) */}
+          <section className="ng-arcade-panel-gold rounded-2xl p-4">
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-1.5 text-sm font-extrabold text-amber-200">
+                <Trophy className="h-4 w-4 text-amber-300" />
+                คะแนนรวม
               </div>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-400">
-                <Lock className="h-3 w-3 text-amber-300" />
-                สุ่มอัตโนมัติ 1–10
+              <div
+                className="font-mono-num neon-glow-gold mt-1 text-4xl font-black tracking-tight text-amber-300"
+              >
+                {displayTotalScore.toLocaleString()}
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-2 border-t border-white/10 pt-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-zinc-300">
+                  <Star className="h-3.5 w-3.5 text-amber-300" />
+                  คะแนนรอบนี้
+                </span>
+                <strong className="font-mono-num text-sm font-extrabold text-white">
+                  {liveSessionScore.toLocaleString()}
+                </strong>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-zinc-300">
+                  <Coins className="h-3.5 w-3.5 text-amber-300" />
+                  เหรียญที่ใช้
+                </span>
+                <strong className="font-mono-num text-sm font-bold text-amber-200">
+                  {coinsInserted.toLocaleString()}
+                </strong>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-zinc-300">
+                  <Clock className="h-3.5 w-3.5 text-sky-300" />
+                  เวลาที่เล่น
+                </span>
+                <strong className="font-mono-num text-sm font-bold text-white">
+                  {arcade.playElapsedFormatted}
+                </strong>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-zinc-300">
+                  <Timer className="h-3.5 w-3.5 text-fuchsia-300" />
+                  Countdown Bonus
+                </span>
+                <strong
+                  className={`font-mono-num text-sm font-extrabold ${
+                    arcade.bonusActive
+                      ? 'text-amber-300'
+                      : arcade.bonusExpired
+                        ? 'text-rose-300'
+                        : 'text-zinc-400'
+                  }`}
+                >
+                  {arcade.bonusActive
+                    ? `${arcade.bonusTimeFormatted} (x${arcade.activeMultiplier})`
+                    : arcade.bonusExpired
+                      ? 'หมดเวลา'
+                      : '00:00'}
+                </strong>
+              </div>
+
+              {/* Distance Progress Meter */}
+              <div className="border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-zinc-300">ระยะความคืบหน้า</span>
+                  <span className="font-mono-num font-bold text-pink-200">
+                    {arcade.distanceMeters} / {arcade.targetDistanceMeters} ม.
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${arcade.distanceProgressPct}%`,
+                      background: 'linear-gradient(90deg, #38bdf8, #d946ef, #fbbf24)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. แจ้งเตือน (Live Notification & System State Card) */}
+          <section className="ng-arcade-panel rounded-2xl p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-sm font-extrabold text-white">
+                <Volume2 className="h-4 w-4 text-fuchsia-300" />
+                แจ้งเตือน
+              </div>
+              <span className={`text-[11px] font-bold ${statusColorClass}`}>
+                {statusThaiLabel[arcade.systemStatus]}
               </span>
             </div>
-            <div className="mt-1.5 font-display text-base font-bold text-white">
-              {lockedCabinet.thaiName}
+            <p className="mt-2 min-h-[36px] text-xs leading-relaxed text-zinc-200">
+              {arcade.notificationText}
+            </p>
+            <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 text-[11px] text-zinc-400">
+              <span>
+                คอมโบ: <strong className="font-mono-num text-pink-200">{combo}×</strong>
+              </span>
+              <span>
+                ลูกคงเหลือ: <strong className="font-mono-num text-white">{remainingBalls}</strong>
+              </span>
             </div>
-            <div className="text-[11px] font-medium text-zinc-300">
-              {lockedCabinet.englishName} — {lockedCabinet.subtitle}
-            </div>
+          </section>
 
-            <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-black/45 p-2.5 text-center">
-              <div>
-                <div className="text-[10px] text-zinc-400">กลไกเคลื่อนที่</div>
-                <div className="font-mono-num text-sm font-bold text-white">
-                  {lockedCabinet.mechanisms.length}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-zinc-400">รางนำวิถี</div>
-                <div className="font-mono-num text-sm font-bold text-cyan-300">
-                  {lockedCabinet.staticRails.length}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-zinc-400">ช่องรับท้ายตู้</div>
-                <div className="font-mono-num text-sm font-bold text-amber-300">
-                  {lockedCabinet.collectionChannels.length}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Final Collection Channels Paytable for this Locked Cabinet */}
-            <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
-              <div className="text-[11px] font-semibold text-zinc-300">
-                ช่องรับลูกเหล็กสุดท้าย (คำนวณตอนจบรอบ)
-              </div>
-              {lockedCabinet.collectionChannels.map((ch) => {
-                const count = ledgerSnapshot?.channelCounts[ch.id]?.count ?? 0;
-                return (
-                  <div
-                    key={ch.id}
-                    className="flex items-center justify-between text-[11px]"
-                  >
-                    <span className="flex items-center gap-1.5 text-zinc-300">
-                      <span
-                        className="inline-block h-2 w-2 rounded-full"
-                        style={{ backgroundColor: ch.color }}
-                      />
-                      {ch.label}
-                    </span>
-                    <span className="font-mono-num font-bold" style={{ color: ch.color }}>
-                      {ch.points > 0 ? `+${ch.points}` : 'เก็บลูก'}
-                      {count > 0 ? ` (${count})` : ''}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Active Cabinet Skill (10) & Neon Sign (30) Quick Control Card */}
-          <div className="rounded-2xl border border-pink-400/25 bg-[#0d0719]/88 p-4 backdrop-blur-md">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-bold tracking-wider text-pink-200">
-                สกิลตู้ (10 แบบ) & ป้ายนีออน (30 แบบ)
-              </h2>
+          {/* 3. GIANT CIRCULAR GLOWING PRIMARY SHOOT BUTTON ("ยิง") */}
+          <div className="flex flex-col items-center justify-center py-1">
+            {remainingBalls > 0 ? (
               <button
                 type="button"
-                onClick={onQuickCycleSkill}
-                className="cursor-pointer rounded-md border border-white/15 bg-white/8 px-2 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-white/15 whitespace-nowrap shrink-0"
+                disabled={shootDisabled}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  setHoldingMainShoot(true);
+                }}
+                onPointerUp={() => setHoldingMainShoot(false)}
+                onPointerLeave={() => setHoldingMainShoot(false)}
+                onPointerCancel={() => setHoldingMainShoot(false)}
+                aria-label="ปุ่มยิงลูกเหล็ก กดหรือกดค้างเพื่อยิง"
+                className={`ng-shoot-orb relative flex h-32 w-32 cursor-pointer touch-none flex-col items-center justify-center rounded-full border-4 border-pink-200/80 text-white disabled:opacity-45 sm:h-36 sm:w-36 ${
+                  holdingMainShoot ? 'ng-shoot-orb-pressed' : ''
+                }`}
               >
-                สลับสกิลถัดไป
+                <span className="font-display text-4xl font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]">
+                  ยิง
+                </span>
+                <span className="mt-0.5 text-[10px] font-bold tracking-wider text-pink-100/95">
+                  {holdingMainShoot ? 'กำลังยิงต่อเนื่อง' : 'SHOOT · กดค้างได้'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={shootDisabled}
+                onClick={onRefillTray}
+                className="flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-full border-4 border-amber-200 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-zinc-950 shadow-xl transition-transform active:scale-95 disabled:opacity-45 sm:h-36 sm:w-36"
+              >
+                <Coins className="h-7 w-7" />
+                <span className="text-sm font-black">เติมลูกเหล็ก</span>
+                <span className="text-[10px] font-bold">+{ballsPerCoin} ลูก</span>
+              </button>
+            )}
+          </div>
+
+          {/* 4. ปุ่มพิเศษ (Quick Action Grid + Eye-Comfort & Sound Toggles) */}
+          <section className="ng-arcade-panel rounded-2xl p-3.5">
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-extrabold text-white">
+              <Star className="h-4 w-4 text-amber-300" />
+              ปุ่มพิเศษ
+            </h2>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={shootDisabled}
+                onClick={() => arcade.startCustomShoot(arcade.customShotCount)}
+                className="flex min-h-[54px] cursor-pointer flex-col items-center justify-center rounded-xl border border-fuchsia-400/50 bg-gradient-to-b from-purple-600/40 to-fuchsia-900/50 px-2 py-2 text-center text-white transition-transform active:scale-95 hover:brightness-110 disabled:opacity-45"
+              >
+                <Zap className="mb-0.5 h-4 w-4 text-pink-200" />
+                <span className="text-[11px] font-extrabold leading-tight">
+                  ยิง {arcade.customShotCount} ครั้งทันที
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={shootDisabled}
+                onClick={() => arcade.startIntervalShoot(arcade.intervalSeconds, arcade.intervalRounds)}
+                className="flex min-h-[54px] cursor-pointer flex-col items-center justify-center rounded-xl border border-emerald-400/50 bg-gradient-to-b from-emerald-600/40 to-teal-900/50 px-2 py-2 text-center text-white transition-transform active:scale-95 hover:brightness-110 disabled:opacity-45"
+              >
+                <Clock className="mb-0.5 h-4 w-4 text-emerald-200" />
+                <span className="text-[11px] font-extrabold leading-tight">
+                  ยิงทุก {arcade.intervalSeconds} วิ {arcade.intervalRounds} ครั้ง
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={shootDisabled}
+                onClick={() =>
+                  anySpecialRunning
+                    ? arcade.stopAllShooting('หยุดโหมดยิงพิเศษแล้ว')
+                    : arcade.startAutoShoot()
+                }
+                className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition-colors disabled:opacity-45 ${
+                  anySpecialRunning
+                    ? 'border-rose-400/70 bg-rose-500/30 text-rose-100 hover:bg-rose-500/45'
+                    : 'border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
+                }`}
+              >
+                {anySpecialRunning ? (
+                  <>
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    STOP
+                  </>
+                ) : (
+                  <>
+                    <Zap className="h-3.5 w-3.5" />
+                    AUTO SHOOT
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => arcade.triggerEarnedBonus()}
+                className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition-colors ${
+                  arcade.bonusActive
+                    ? 'border-amber-300 bg-amber-500/30 text-amber-100'
+                    : arcade.bonusCharges > 0
+                      ? 'border-amber-300/80 bg-amber-400/25 text-amber-100 hover:bg-amber-400/35'
+                      : 'border-white/15 bg-white/6 text-zinc-200 hover:bg-white/12'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                BONUS{arcade.bonusCharges > 0 ? ` (${arcade.bonusCharges})` : ''}
               </button>
             </div>
 
-            <div className="mt-3 rounded-xl border border-white/10 bg-black/45 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: activeSkill.accentColor }}>
-                <Zap className="h-3.5 w-3.5 shrink-0" />
-                <span>#{activeSkill.index} {activeSkill.name}</span>
-              </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">
-                {activeSkill.effectSummary}
-              </p>
+            {/* Clean Interactive Toggles (Sound, Low-Light Mode, Reduce Motion) */}
+            <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5 text-xs">
+              <button
+                type="button"
+                onClick={onToggleMute}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/6"
+              >
+                <span className="flex items-center gap-2 text-zinc-200">
+                  <span
+                    className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                      !muted
+                        ? 'border-fuchsia-300 bg-fuchsia-500/30 text-fuchsia-100'
+                        : 'border-white/25 text-transparent'
+                    }`}
+                  >
+                    <Check className="h-3 w-3" />
+                  </span>
+                  เอฟเฟกต์เสียง
+                </span>
+                <span className="text-[11px] font-semibold text-zinc-400">
+                  {muted ? 'ปิด' : 'เปิด'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleLowLightMode}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/6"
+              >
+                <span className="flex items-center gap-2 text-zinc-200">
+                  <span
+                    className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                      lowLightMode
+                        ? 'border-amber-300 bg-amber-500/30 text-amber-100'
+                        : 'border-white/25 text-transparent'
+                    }`}
+                  >
+                    <Check className="h-3 w-3" />
+                  </span>
+                  โหมดลดแสง (ถนอมสายตา)
+                </span>
+                <span className="text-[11px] font-semibold text-zinc-400">
+                  {lowLightMode ? 'เปิด' : 'ปกติ'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateAudioSettings({
+                    ...audioSettings,
+                    reducedMotion: !audioSettings.reducedMotion,
+                  })
+                }
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/6"
+              >
+                <span className="flex items-center gap-2 text-zinc-200">
+                  <span
+                    className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                      audioSettings.reducedMotion
+                        ? 'border-sky-300 bg-sky-500/30 text-sky-100'
+                        : 'border-white/25 text-transparent'
+                    }`}
+                  >
+                    <Check className="h-3 w-3" />
+                  </span>
+                  ลดการสั่น (Reduce Motion)
+                </span>
+                <span className="text-[11px] font-semibold text-zinc-400">
+                  {audioSettings.reducedMotion ? 'เปิด' : 'ปิด'}
+                </span>
+              </button>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            {/* Compact Theme / Skill / Neon Sign Row */}
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-white/10 pt-2.5">
+              <button
+                type="button"
+                onClick={onCycleNeonPalette}
+                className="flex min-h-[34px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/6 px-2 text-[10px] font-bold text-zinc-200 hover:bg-white/12 whitespace-nowrap"
+              >
+                <Palette className="h-3 w-3 text-pink-300" />
+                เปลี่ยนธีม
+              </button>
               <button
                 type="button"
                 onClick={onOpenSkillPicker}
-                className="flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap"
+                className="flex min-h-[34px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/6 px-2 text-[10px] font-bold text-sky-200 hover:bg-white/12 whitespace-nowrap"
               >
-                <Zap className="h-3.5 w-3.5" />
-                เลือกสกิล (10)
+                <Zap className="h-3 w-3 text-sky-300" />
+                สกิล (10)
               </button>
               <button
                 type="button"
                 onClick={onOpenTitlePicker}
-                className="flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-pink-400/35 bg-pink-500/15 px-3 py-1.5 text-xs font-bold text-pink-200 hover:bg-pink-500/25 whitespace-nowrap"
+                className="flex min-h-[34px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/6 px-2 text-[10px] font-bold text-fuchsia-200 hover:bg-white/12 whitespace-nowrap"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                ป้ายนีออน (30)
+                <Sparkles className="h-3 w-3 text-fuchsia-300" />
+                ป้าย (30)
               </button>
             </div>
-          </div>
-
-          {/* Live World Stage Switcher */}
-          <div className="rounded-2xl border border-pink-400/20 bg-[#0d0719]/88 p-4 backdrop-blur-md">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold tracking-wider text-zinc-300">
-                ฉากหลังมีชีวิต 3 มิติ
-              </h2>
-              <span
-                className="text-[11px] font-medium"
-                style={{ color: WORLD_METADATA[activeWorld].accentColor }}
-              >
-                {WORLD_METADATA[activeWorld].japaneseName}
-              </span>
-            </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2">
-              {WORLD_ORDER.map((wid) => {
-                const meta = WORLD_METADATA[wid];
-                const isSelected = activeWorld === wid;
-                return (
-                  <button
-                    key={wid}
-                    type="button"
-                    onClick={() => onSelectWorld(wid)}
-                    className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors whitespace-nowrap truncate ${
-                      isSelected
-                        ? 'border-white/50 bg-white text-zinc-950 font-semibold'
-                        : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                    }`}
-                  >
-                    {meta.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Gate Paytable */}
-          <div className="rounded-2xl border border-pink-400/20 bg-[#0d0719]/88 p-4 backdrop-blur-md">
-            <h2 className="text-xs font-semibold tracking-wider text-zinc-300">
-              ตารางคะแนนช่องรางวัล
-            </h2>
-            <div className="mt-3 space-y-2.5 text-sm">
-              {[
-                { label: 'ช่องซูเปอร์ (โทริอิบน)', pts: config.scores.super, color: '#fbbf24' },
-                { label: 'ช่องฟีเวอร์ (กลางตู้)', pts: config.scores.fever, color: '#38bdf8' },
-                { label: 'ช่องโบนัส (ปีกขวา)', pts: config.scores.bonus, color: '#c084fc' },
-                {
-                  label: 'ช่องเทพธิดา (ปีกซ้าย)',
-                  pts: config.scores.character,
-                  color: character.primaryColor,
-                },
-                { label: 'ช่องเริ่มต้น (ซ้าย/ขวา)', pts: config.scores.normal, color: '#e4e4e7' },
-              ].map((row) => (
-                <div
-                  key={row.label}
-                  className="flex items-center justify-between border-b border-white/6 pb-2 last:border-b-0 last:pb-0"
-                >
-                  <span className="text-xs text-zinc-300">{row.label}</span>
-                  <span className="font-mono-num text-sm font-bold" style={{ color: row.color }}>
-                    +{row.pts}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Verified Gate Hits Log (Records events only — final total computed exclusively on round completion) */}
-          <div className="rounded-2xl border border-pink-400/20 bg-[#0d0719]/88 p-4 backdrop-blur-md">
-            <h2 className="text-xs font-semibold tracking-wider text-zinc-300">
-              บันทึกการเข้าช่องรางวัล (รอสรุปท้ายรอบ)
-            </h2>
-            {recentEvents.length === 0 ? (
-              <p className="mt-3 text-xs text-zinc-400">
-                หมุนคันโยกปรับแรงยิง แล้วกดค้างเพื่อยิง หรือกดปุ่มปล่อยลูกเหล็กต่อเนื่องลงสู่กระดาน
-              </p>
-            ) : (
-              <div className="mt-3 max-h-[240px] space-y-2 overflow-y-auto pr-1">
-                {recentEvents.slice(0, 10).map((ev) => (
-                  <div
-                    key={`${ev.ballId}-${ev.timestamp}`}
-                    className="flex items-center justify-between border-b border-white/5 pb-1.5 text-xs"
-                  >
-                    <div className="truncate text-zinc-300">
-                      <span className="font-semibold text-white">{ev.gateLabel}</span>{' '}
-                      <span className="text-zinc-500">· ลูกที่ #{ev.ballId}</span>
-                    </div>
-                    <span className="font-mono-num text-[11px] font-semibold text-cyan-300">
-                      บันทึกแล้ว
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          </section>
         </aside>
       </div>
 
-      {/* Quick In-Game Character Switcher Modal (All 10 Goddesses, Zero Session Reset) */}
-      {characterDrawerOpen && (
+      {/* ====================================================================
+          BOTTOM ARCADE DOCK BAR — Matches Reference Footer (สถิติ / ตารางรางวัล / อันดับ / ตั้งค่า / หน้าหลัก)
+         ================================================================== */}
+      <nav
+        aria-label="แถบเครื่องมือตู้ปาจิงโกะ"
+        className="mt-4 grid grid-cols-5 overflow-hidden rounded-2xl border border-fuchsia-400/25 bg-[#120824]/95 shadow-xl"
+      >
+        {[
+          {
+            id: 'stats',
+            label: 'สถิติ',
+            icon: BarChart3,
+            active: dockModal === 'stats',
+            onClick: () => setDockModal('stats'),
+          },
+          {
+            id: 'rewards',
+            label: 'ตารางรางวัล',
+            icon: Gift,
+            active: dockModal === 'rewards',
+            onClick: () => setDockModal('rewards'),
+          },
+          {
+            id: 'ranking',
+            label: 'อันดับ',
+            icon: Trophy,
+            active: false,
+            onClick: () => onNavigate('ranking'),
+          },
+          {
+            id: 'settings',
+            label: 'ตั้งค่า',
+            icon: Settings,
+            active: dockModal === 'settings',
+            onClick: () => setDockModal('settings'),
+          },
+          {
+            id: 'home',
+            label: 'หน้าหลัก',
+            icon: Home,
+            active: false,
+            onClick: () => onNavigate('menu'),
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={item.onClick}
+              className={`flex min-h-[50px] cursor-pointer items-center justify-center gap-2 border-r border-white/10 px-2 py-2.5 text-xs font-bold transition-colors last:border-r-0 sm:text-sm whitespace-nowrap ${
+                item.active
+                  ? 'bg-fuchsia-500/25 text-white'
+                  : 'text-zinc-200 hover:bg-white/8 hover:text-white'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0 text-pink-300" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* ====================================================================
+          INLINE ARCADE MODALS (STATISTICS / REWARD PAYTABLE / SETTINGS)
+         ================================================================== */}
+      {dockModal !== null && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="เลือกเปลี่ยนเทพธิดาประจำตู้"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-          onClick={() => setCharacterDrawerOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setDockModal(null)}
         >
           <div
-            className="max-h-[86vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-pink-400/35 bg-[#0c0618]/98 p-5 shadow-2xl"
+            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-fuchsia-400/35 bg-[#120824] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-white">
-                  เปลี่ยนเทพธิดาประจำตู้ (10 องค์)
-                </h2>
-                <p className="text-xs text-zinc-400">
-                  สลับเทพธิดา ภาพบนจอ LCD แสงสี และเสียงพากย์ได้ทันทีโดยไม่รีเซ็ตคะแนนรอบนี้
-                </p>
-              </div>
+              <h2 className="font-display text-lg font-extrabold text-white">
+                {dockModal === 'stats'
+                  ? 'สถิติการเล่น & ข้อมูลตู้กลไกประจำรอบ'
+                  : dockModal === 'rewards'
+                    ? 'ตารางรางวัล ตัวคูณโบนัส & ช่องรับท้ายตู้'
+                    : 'ตั้งค่าระบบเสียง แสง และฉากหลัง 3 มิติ'}
+              </h2>
               <button
                 type="button"
-                onClick={() => setCharacterDrawerOpen(false)}
-                aria-label="ปิดหน้าต่างเปลี่ยนเทพธิดา"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/15"
+                onClick={() => setDockModal(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/15"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-              {FIVE_GODDESSES.map((g) => {
-                const isSelected = g.id === character.id;
-                const requiredPoints = config.characterUnlockOverrides[g.id] ?? g.unlockPoints;
-                const isUnlocked =
-                  requiredPoints === 0 ||
-                  unlockedCharacterIds.includes(g.id) ||
-                  totalPoints >= requiredPoints;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    disabled={!isUnlocked}
-                    onClick={() => {
-                      onQuickSelectCharacter(g.id);
-                      setCharacterDrawerOpen(false);
-                    }}
-                    className={`group relative overflow-hidden rounded-2xl border text-left transition-all ${
-                      isSelected
-                        ? 'border-pink-400 ring-2 ring-pink-400/60'
-                        : isUnlocked
-                          ? 'cursor-pointer border-white/12 hover:border-white/40 hover:-translate-y-0.5'
-                          : 'cursor-not-allowed border-white/8 opacity-50'
-                    }`}
-                  >
-                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-zinc-900">
-                      <img
-                        src={g.imagePath}
-                        alt={g.name}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-2.5 pt-8">
-                        <div className="text-[10px] font-semibold" style={{ color: g.primaryColor }}>
-                          {g.element}
-                        </div>
-                        <div className="truncate text-sm font-bold text-white">{g.name}</div>
-                        <div className="truncate text-[10px] text-zinc-300">{g.japaneseName}</div>
+            {dockModal === 'stats' && (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { label: 'ยิงทั้งหมด', value: `${ballsLaunched} ลูก`, color: 'text-white' },
+                    {
+                      label: 'เข้าช่องครบ',
+                      value: `${ledgerSnapshot?.settledBallCount ?? 0} ลูก`,
+                      color: 'text-sky-300',
+                    },
+                    { label: 'คอมโบสูงสุด', value: `${maxCombo}×`, color: 'text-amber-300' },
+                    {
+                      label: 'ระยะสะสม',
+                      value: `${arcade.distanceMeters} ม.`,
+                      color: 'text-pink-300',
+                    },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="rounded-xl border border-white/10 bg-black/40 p-3 text-center"
+                    >
+                      <div className="text-[11px] text-zinc-400">{stat.label}</div>
+                      <div className={`font-mono-num mt-1 text-lg font-black ${stat.color}`}>
+                        {stat.value}
                       </div>
-                      {isSelected && (
-                        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-pink-500 text-white shadow-lg">
-                          <Check className="h-3.5 w-3.5" />
-                        </span>
-                      )}
-                      {!isUnlocked && (
-                        <span className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 p-2 text-center text-[11px] font-bold text-amber-200">
-                          <Lock className="mb-1 h-4 w-4" />
-                          ปลดล็อกที่ {requiredPoints.toLocaleString()} แต้ม
-                        </span>
-                      )}
                     </div>
+                  ))}
+                </div>
+
+                {/* Locked Random Cabinet Details */}
+                <div className="rounded-xl border border-white/12 bg-black/35 p-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-bold" style={{ color: lockedCabinet.accentColor }}>
+                      <Cog className="h-4 w-4" />
+                      {lockedCabinet.code} · {lockedCabinet.thaiName}
+                    </span>
+                    <span className="text-zinc-400">
+                      สถิติสูงสุด: {bestScore.toLocaleString()} แต้ม
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-300">
+                    {lockedCabinet.englishName} — {lockedCabinet.subtitle} (กลไก{' '}
+                    {lockedCabinet.mechanisms.length} ชิ้น · ราง {lockedCabinet.staticRails.length} เส้น ·
+                    กู้คืนลูกค้างปลอดภัย {ledgerSnapshot?.totalRecoveryEvents ?? 0} ครั้ง)
+                  </p>
+                  <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 text-xs text-zinc-300">
+                    <span>สกิลตู้ที่ใช้งาน: #{activeSkill.index} {activeSkill.name}</span>
+                    <button
+                      type="button"
+                      onClick={onQuickCycleSkill}
+                      className="cursor-pointer rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-white/15"
+                    >
+                      สลับสกิลถัดไป
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recent Verified Gate Hits */}
+                <div>
+                  <h3 className="text-xs font-bold text-zinc-300">
+                    ประวัติการเข้าช่องรางวัลล่าสุด ({recentEvents.length} ครั้ง)
+                  </h3>
+                  {recentEvents.length === 0 ? (
+                    <p className="mt-2 text-xs text-zinc-400">
+                      ยังไม่มีประวัติการเข้าช่องรางวัลในรอบนี้
+                    </p>
+                  ) : (
+                    <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                      {recentEvents.slice(0, 12).map((ev) => (
+                        <div
+                          key={`${ev.ballId}-${ev.timestamp}`}
+                          className="flex items-center justify-between rounded-lg bg-black/35 px-3 py-1.5 text-xs"
+                        >
+                          <span className="text-zinc-200">
+                            {ev.gateLabel} <span className="text-zinc-500">· ลูก #{ev.ballId}</span>
+                          </span>
+                          <span className="font-mono-num font-bold text-amber-300">
+                            +{ev.awardedPoints.toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {dockModal === 'rewards' && (
+              <div className="mt-4 space-y-4">
+                <div className="rounded-xl border border-white/10 bg-black/35 p-4">
+                  <h3 className="text-xs font-bold text-pink-200">ตารางคะแนนช่องรางวัลหลัก</h3>
+                  <div className="mt-2.5 space-y-2 text-xs">
+                    {[
+                      { label: 'ช่องซูเปอร์ (โทริอิบน)', pts: config.scores.super, color: '#fbbf24' },
+                      { label: 'ช่องฟีเวอร์ (กลางตู้)', pts: config.scores.fever, color: '#38bdf8' },
+                      { label: 'ช่องโบนัส (ปีกขวา)', pts: config.scores.bonus, color: '#d946ef' },
+                      {
+                        label: `ช่องเทพธิดา ${character.name} (ปีกซ้าย)`,
+                        pts: config.scores.character,
+                        color: character.primaryColor,
+                      },
+                      { label: 'ช่องเริ่มต้น (ซ้าย/ขวา)', pts: config.scores.normal, color: '#e4e4e7' },
+                    ].map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between border-b border-white/6 pb-1.5 last:border-b-0 last:pb-0"
+                      >
+                        <span className="text-zinc-200">{row.label}</span>
+                        <span className="font-mono-num font-bold" style={{ color: row.color }}>
+                          +{row.pts.toLocaleString()} แต้ม
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-black/35 p-4">
+                  <h3 className="text-xs font-bold text-sky-200">
+                    ช่องรับลูกเหล็กสุดท้ายของตู้ {lockedCabinet.code} ({lockedCabinet.thaiName})
+                  </h3>
+                  <div className="mt-2.5 space-y-2 text-xs">
+                    {lockedCabinet.collectionChannels.map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="flex items-center justify-between border-b border-white/6 pb-1.5 last:border-b-0 last:pb-0"
+                      >
+                        <span className="text-zinc-200">{ch.label}</span>
+                        <span className="font-mono-num font-bold" style={{ color: ch.color }}>
+                          {ch.points > 0 ? `+${ch.points} แต้ม` : 'เก็บลูกเหล็ก'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-amber-400/25 bg-amber-500/8 p-3.5 text-xs text-zinc-200">
+                  <div className="font-bold text-amber-200">ระบบตัวคูณโบนัส x2 / x3 / x4 & ระยะเป้าหมาย</div>
+                  <p className="mt-1 leading-relaxed text-zinc-300">
+                    เกมจำลองเพื่อความบันเทิง 100% (เหรียญและแต้มจำลองเท่านั้น) · คอมโบ 3× หรือพรเทพธิดาเปิด x2,
+                    โหมดฟีเวอร์เปิด x3, ซูเปอร์ฟีเวอร์หรือพิชิตระยะสะสมครบ 500 ม. เปิด x4 สูงสุด!
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {dockModal === 'settings' && (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    { key: 'musicVolume' as const, label: 'ดนตรีประกอบ (BGM)' },
+                    { key: 'sfxVolume' as const, label: 'เสียงลูกเหล็ก & กลไก' },
+                    { key: 'voiceVolume' as const, label: 'เสียงพากย์เทพธิดา' },
+                    { key: 'ambientVolume' as const, label: 'บรรยากาศฉากหลัง' },
+                  ].map((slider) => (
+                    <label
+                      key={slider.key}
+                      className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/35 p-3 text-xs text-zinc-200"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span>{slider.label}</span>
+                        <span className="font-mono-num font-bold text-pink-200">
+                          {Math.round(audioSettings[slider.key] * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={audioSettings[slider.key]}
+                        onChange={(e) =>
+                          onUpdateAudioSettings({
+                            ...audioSettings,
+                            [slider.key]: Number(e.target.value),
+                          })
+                        }
+                        className="h-1.5 w-full cursor-pointer accent-pink-500"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-black/35 p-3.5">
+                  <div className="mb-2 text-xs font-bold text-zinc-200">ฉากหลังมีชีวิต 3 มิติ</div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {WORLD_ORDER.map((wid) => {
+                      const meta = WORLD_METADATA[wid];
+                      const selected = activeWorld === wid;
+                      return (
+                        <button
+                          key={wid}
+                          type="button"
+                          onClick={() => onSelectWorld(wid)}
+                          className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                            selected
+                              ? 'border-pink-300 bg-pink-500/25 text-white'
+                              : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+                          }`}
+                        >
+                          {meta.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDockModal(null);
+                      onNavigate('settings');
+                    }}
+                    className="cursor-pointer rounded-xl border border-white/15 bg-white/8 px-4 py-2 text-xs font-bold text-zinc-100 hover:bg-white/15"
+                  >
+                    เปิดหน้าตั้งค่าเต็มรูปแบบ
                   </button>
-                );
-              })}
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setDockModal(null)}
+                    className="cursor-pointer rounded-xl bg-fuchsia-500 px-4 py-2 text-xs font-bold text-white hover:bg-fuchsia-400"
+                  >
+                    เสร็จสิ้น
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

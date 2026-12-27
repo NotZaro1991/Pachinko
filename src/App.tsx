@@ -24,6 +24,7 @@ import { auth } from './firebase';
 import { selectRandomCabinetId } from './game/cabinets/cabinetConfigs';
 import type { CabinetId, RoundLedgerSnapshot, RoundState } from './game/cabinets/types';
 import { soundEngine } from './game/SoundEngine';
+import { useArcadeSystems } from './hooks/useArcadeSystems';
 import { AdminDashboardScreen } from './screens/AdminDashboardScreen';
 import { CharacterSelectScreen } from './screens/CharacterSelectScreen';
 import { GalleryScreen } from './screens/GalleryScreen';
@@ -77,6 +78,13 @@ function PachinkoArcadeApp() {
   const [activeWorld, setActiveWorld] = useState<EnvironmentWorldId>('aquarium');
   const [celebrationSignal, setCelebrationSignal] = useState(0);
   const [lightingErrorFlash, setLightingErrorFlash] = useState(false);
+  const [lowLightMode, setLowLightMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('pachinko_low_light_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // 10 Switchable Cabinet Skills + 30 Neon Sign Cabinet Titles + 5 Neon Lighting Palettes
   const initialCustom = loadCabinetCustomization();
@@ -103,6 +111,7 @@ function PachinkoArcadeApp() {
   const [gameMode, setGameMode] = useState<GameMode>('normal');
   const [modeTimeLeft, setModeTimeLeft] = useState(0);
   const [sessionScore, setSessionScore] = useState(0);
+  const [liveSessionScore, setLiveSessionScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [feverGauge, setFeverGauge] = useState(0);
@@ -142,6 +151,12 @@ function PachinkoArcadeApp() {
   const feverGaugeRef = useRef<number>(0);
   const remainingBallsRef = useRef<number>(remainingBalls);
   const activeSkillIdRef = useRef<CabinetSkillId>(activeSkillId);
+  const lastCollisionDistanceAtRef = useRef<number>(0);
+  const arcadeDistanceRef = useRef<(m: number) => void>(() => {});
+  const arcadeBonusRef = useRef<(d: number, m: 2 | 3 | 4, r: string) => void>(() => {});
+  const arcadeNotifyRef = useRef<(msg: string) => void>(() => {});
+  const arcadeResetRef = useRef<() => void>(() => {});
+  const arcadeStopRef = useRef<(reason?: string) => void>(() => {});
 
   const activeGoddess = GODDESS_MAP[profile.selectedCharacterId] || GODDESS_MAP.sakura;
   const activeSkill = CABINET_SKILL_MAP[activeSkillId] || CABINET_SKILLS[0];
@@ -189,6 +204,15 @@ function PachinkoArcadeApp() {
     soundEngine.updateSettings(audioSettings);
     saveAudioSettings(audioSettings);
   }, [audioSettings]);
+
+  // Persist Low-Light eye-comfort mode preference
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pachinko_low_light_mode', lowLightMode ? '1' : '0');
+    } catch {
+      // Ignore storage failures
+    }
+  }, [lowLightMode]);
 
   // Load live game config from Firestore
   useEffect(() => {
@@ -319,6 +343,7 @@ function PachinkoArcadeApp() {
       setGameMode('normal');
       setModeTimeLeft(0);
       setSessionScore(0);
+      setLiveSessionScore(0);
       setCombo(0);
       setMaxCombo(0);
       setFeverGauge(0);
@@ -331,6 +356,7 @@ function PachinkoArcadeApp() {
       setLedgerSnapshot(null);
       setRoundState('LOCKED_READY');
       setStageDialogue(activeGoddess.dialogues.select);
+      arcadeResetRef.current();
 
       if (randomizeCabinet) {
         // Strictly select a new random cabinet (1..10) ONLY when starting a new round after completion
@@ -413,6 +439,7 @@ function PachinkoArcadeApp() {
       setRemainingBalls(remainingBallsRef.current);
       setBallsLaunched((b) => b + 1);
       soundEngine.playLaunch((launchPower - 30) / 70);
+      arcadeDistanceRef.current(2);
     }
     return launched;
   }, [launchPower]);
@@ -421,6 +448,36 @@ function PachinkoArcadeApp() {
   useEffect(() => {
     handleLaunchBallRef.current = handleLaunchBall;
   }, [handleLaunchBall]);
+
+  // Special Shooting Modes (Custom / Interval / Auto / Bonus), Multiplier x2-x4, Distance & Bonus Countdown
+  const arcade = useArcadeSystems({
+    isGameplayActive: screen === 'gameplay',
+    isPaused: bonusModalOpen || submittingSession || customModalTab !== null,
+    canLaunch:
+      roundState !== 'WAITING_FOR_BALLS' &&
+      roundState !== 'SCORING' &&
+      roundState !== 'RESULT',
+    remainingBalls,
+    gameMode,
+    combo,
+    onFireBall: () => handleLaunchBallRef.current(),
+    onBonusTriggeredSound: () => soundEngine.playBonusActivate(),
+    onBonusExpiredSound: () => soundEngine.playUiClick(),
+  });
+
+  useEffect(() => {
+    arcadeDistanceRef.current = arcade.advanceDistance;
+    arcadeBonusRef.current = arcade.activateBonusMode;
+    arcadeNotifyRef.current = arcade.pushNotification;
+    arcadeResetRef.current = arcade.resetArcadeSystems;
+    arcadeStopRef.current = arcade.stopAllShooting;
+  }, [
+    arcade.advanceDistance,
+    arcade.activateBonusMode,
+    arcade.pushNotification,
+    arcade.resetArcadeSystems,
+    arcade.stopAllShooting,
+  ]);
 
   const handleInsertCoin = useCallback(() => {
     const now = performance.now();
@@ -561,10 +618,26 @@ function PachinkoArcadeApp() {
       };
 
       gateEventsRef.current = [...gateEventsRef.current, eventRecord];
+      setLiveSessionScore((s) => s + awardedPoints);
       setRecentEvents((prev) => [eventRecord, ...prev].slice(0, 20));
       setLastHitGateType(payload.gateType);
       setReactionTick((t) => t + 1);
       soundEngine.playGateHit(payload.gateType);
+
+      const gateDistGain =
+        payload.gateType === 'super'
+          ? 30
+          : payload.gateType === 'fever'
+            ? 22
+            : payload.gateType === 'bonus'
+              ? 15
+              : payload.gateType === 'character'
+                ? 12
+                : 8;
+      arcadeDistanceRef.current(gateDistGain);
+      arcadeNotifyRef.current(
+        `เข้า${payload.gateLabel} +${awardedPoints.toLocaleString()} แต้ม (+${gateDistGain} ม.)`
+      );
 
       const popupColor =
         payload.gateType === 'super'
@@ -609,6 +682,7 @@ function PachinkoArcadeApp() {
         boardRef.current?.triggerJackpotBurst();
         setGameMode('super_fever');
         setModeTimeLeft(config.superFeverDurationSec);
+        arcadeBonusRef.current(config.superFeverDurationSec, 4, 'ซูเปอร์ฟีเวอร์ x4!');
         setRemainingBalls((b) => b + config.superFeverBonusBalls);
         setStageDialogue(activeGoddess.dialogues.superFever);
         soundEngine.playSuperFeverActivate();
@@ -624,6 +698,7 @@ function PachinkoArcadeApp() {
         setFeverGauge(100);
         setGameMode('fever');
         setModeTimeLeft(config.feverDurationSec);
+        arcadeBonusRef.current(config.feverDurationSec, 3, 'โหมดฟีเวอร์ x3!');
         setRemainingBalls((b) => b + config.feverBonusBalls);
         setStageDialogue(activeGoddess.dialogues.fever);
         soundEngine.playFeverActivate();
@@ -662,10 +737,12 @@ function PachinkoArcadeApp() {
         ...bonusRecordsRef.current,
         { type: 'bonus_lantern', awardedPoints, timestamp: Date.now() },
       ];
+      setLiveSessionScore((s) => s + awardedPoints);
       const nextGauge = Math.min(100, feverGaugeRef.current + feverBoost);
       setFeverGauge(nextGauge);
       setStageDialogue(label);
       soundEngine.playGateHit('bonus');
+      arcadeBonusRef.current(20, 2, `โบนัสโคมทอง +${awardedPoints.toLocaleString()} แต้ม`);
 
       if (nextGauge >= 100) {
         feverCountRef.current += 1;
@@ -687,6 +764,7 @@ function PachinkoArcadeApp() {
         ...bonusRecordsRef.current,
         { type: 'super_harmony', awardedPoints: awardedBonus, timestamp: Date.now() },
       ];
+      setLiveSessionScore((s) => s + awardedBonus);
     }
     soundEngine.playUiClick();
     setScreen('gameplay');
@@ -699,6 +777,11 @@ function PachinkoArcadeApp() {
         ...collectionEventsRef.current,
         { ballId: payload.ballId, channelId: payload.channelId, points: payload.points },
       ];
+      if (payload.points > 0) {
+        setLiveSessionScore((s) => s + payload.points);
+        arcadeNotifyRef.current(`ช่องรับท้ายตู้: ${payload.channelLabel} +${payload.points} แต้ม`);
+      }
+      arcadeDistanceRef.current(payload.points > 0 ? 10 : 4);
       soundEngine.playCollectionChannel(payload.points);
     },
     []
@@ -718,6 +801,7 @@ function PachinkoArcadeApp() {
     soundEngine.ensureContext();
     soundEngine.playUiClick();
     setQueuedReleaseBalls(0);
+    arcadeStopRef.current('กำลังรอลูกเหล็กสุดท้ายเข้าช่องรับเพื่อสรุปผล...');
     boardRef.current?.setAcceptingLaunches(false);
     setRoundState('WAITING_FOR_BALLS');
   }, [submittingSession]);
@@ -802,12 +886,15 @@ function PachinkoArcadeApp() {
               ? 'normal'
               : 'idle';
 
-  const effectiveLightIntensity =
+  const baseLightIntensity =
     config.lightingPreset === 'minimal'
       ? audioSettings.lightingIntensity * 0.45
       : config.lightingPreset === 'soft_luxury'
         ? audioSettings.lightingIntensity * 0.72
         : audioSettings.lightingIntensity;
+  const effectiveLightIntensity = lowLightMode
+    ? Math.min(0.4, baseLightIntensity * 0.52)
+    : baseLightIntensity;
 
   const navItems: Array<{ id: ScreenId; label: string }> = [
     { id: 'gameplay', label: 'เล่นตู้' },
@@ -978,6 +1065,7 @@ function PachinkoArcadeApp() {
         ) : screen === 'gameplay' ? (
           <GameplayScreen
             boardRef={boardRef}
+            arcade={arcade}
             lockedCabinetId={lockedCabinetId}
             roundState={roundState}
             ledgerSnapshot={ledgerSnapshot}
@@ -988,7 +1076,7 @@ function PachinkoArcadeApp() {
             activeNeonPalette={activeNeonPalette}
             config={config}
             gameMode={gameMode}
-            modeTimeLeft={modeTimeLeft}
+            liveSessionScore={liveSessionScore}
             bestScore={profile.bestScore}
             totalPoints={profile.totalPoints}
             combo={combo}
@@ -1007,11 +1095,17 @@ function PachinkoArcadeApp() {
             recentEvents={recentEvents}
             paused={bonusModalOpen || submittingSession || customModalTab !== null}
             muted={audioSettings.muted}
+            lowLightMode={lowLightMode}
             audioSettings={audioSettings}
             unlockedCharacterIds={profile.unlockedCharacters}
             reactionTick={reactionTick}
             lastHitGateType={lastHitGateType}
             lightingIntensity={effectiveLightIntensity}
+            onToggleLowLightMode={() => {
+              soundEngine.ensureContext();
+              soundEngine.playUiClick();
+              setLowLightMode((v) => !v);
+            }}
             onSelectWorld={(w) => {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
@@ -1048,11 +1142,30 @@ function PachinkoArcadeApp() {
               setWindmillSpeed(spd);
             }}
             onGateScored={handleGateScored}
-            onPinCollision={(speed) => soundEngine.playPinHit(speed)}
-            onWindmillCollision={(speed) => soundEngine.playWindmillHit(speed)}
-            onMechanicalCollision={({ isSpringOrKicker, intensity }) =>
-              soundEngine.playMechanicalHit(isSpringOrKicker, intensity)
-            }
+            onPinCollision={(speed) => {
+              soundEngine.playPinHit(speed);
+              const now = performance.now();
+              if (now - lastCollisionDistanceAtRef.current >= 450) {
+                lastCollisionDistanceAtRef.current = now;
+                arcadeDistanceRef.current(1);
+              }
+            }}
+            onWindmillCollision={(speed) => {
+              soundEngine.playWindmillHit(speed);
+              const now = performance.now();
+              if (now - lastCollisionDistanceAtRef.current >= 400) {
+                lastCollisionDistanceAtRef.current = now;
+                arcadeDistanceRef.current(2);
+              }
+            }}
+            onMechanicalCollision={({ isSpringOrKicker, intensity }) => {
+              soundEngine.playMechanicalHit(isSpringOrKicker, intensity);
+              const now = performance.now();
+              if (now - lastCollisionDistanceAtRef.current >= 380) {
+                lastCollisionDistanceAtRef.current = now;
+                arcadeDistanceRef.current(isSpringOrKicker ? 3 : 1);
+              }
+            }}
             onElectricArc={(intensity) => soundEngine.playElectricArc(intensity)}
             onBallCollected={handleBallCollected}
             onActiveBallCountChange={setActiveBalls}
@@ -1064,6 +1177,11 @@ function PachinkoArcadeApp() {
             onToggleMute={() =>
               setAudioSettings((s) => ({ ...s, muted: !s.muted }))
             }
+            onNavigate={(nextScreen) => {
+              soundEngine.ensureContext();
+              soundEngine.playUiClick();
+              setScreen(nextScreen);
+            }}
           />
         ) : screen === 'fever' ? (
           <FeverStageScreen

@@ -238,18 +238,18 @@ export function RotaryLauncher({
   const lowerHopperVisualBalls = Math.min(28, Math.max(6, Math.min(28, ballsLaunched + 8)));
 
   return (
-    <div className="relative mx-auto -mt-[5px] w-full max-w-[700px] select-none xl:max-w-[760px]">
+    <div className="relative mx-auto -mt-[4px] w-full max-w-[680px] select-none xl:max-w-[720px]">
       {/* 2.5D Lower Console Side-Housing Continuation (Matches Upper Cabinet Side Depth) */}
       <div
         aria-hidden="true"
-        className={`pachinko-side-housing pointer-events-none absolute top-0 -right-[22px] bottom-[22px] hidden w-[26px] rounded-br-[24px] border-b-2 border-r-2 border-slate-200/70 transition-all duration-500 sm:block ${
+        className={`pachinko-side-housing pointer-events-none absolute top-0 -right-[22px] bottom-[22px] hidden w-[26px] rounded-br-[24px] border-b-2 border-r-2 border-purple-200/40 transition-all duration-500 sm:block ${
           cabinetView === 'side' ? 'translate-x-0 opacity-100' : '-translate-x-5 opacity-0'
         }`}
       />
 
-      {/* Sculpted Liquid-Chrome Lower Cabinet Console Deck (Seamlessly Fused to Playfield) */}
-      <div className="pachinko-chrome-shell overflow-hidden rounded-t-none rounded-b-[34px] p-[5px] sm:rounded-b-[42px] sm:p-[6px]">
-        <div className="space-y-3 rounded-b-[29px] bg-gradient-to-b from-[#171224] via-[#100b1b] to-[#0a0712] p-3 sm:rounded-b-[36px] sm:p-4">
+      {/* Sculpted Solid Obsidian-Purple Lower Cabinet Console Deck (Seamlessly Fused to Playfield) */}
+      <div className="ng-cabinet-solid-shell overflow-hidden rounded-t-none rounded-b-[30px] border-t-0 p-[6px] sm:rounded-b-[36px] sm:p-[7px]">
+        <div className="space-y-3 rounded-b-[24px] bg-gradient-to-b from-[#140a26] via-[#0e081b] to-[#080511] p-3 sm:rounded-b-[30px] sm:p-4">
           {/* UPPER CHROME CONSOLE DECK: Steel Ball Tray (Left) + Glowing CHANCE Button (Center) + Chrome Rotary Handle (Right) */}
           <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
             {/* LEFT: Upper Chrome Steel Ball Tray (上皿) with Realistic Visible Steel Balls */}

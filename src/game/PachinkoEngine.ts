@@ -1885,20 +1885,20 @@ export class PachinkoEngine {
       ctx.translate(shakeX, shakeY);
     }
 
-    // 1. Deep Translucent Japanese Obsidian Glass Playfield
-    const bgGrad = ctx.createRadialGradient(260, 290, 30, 260, 380, 440);
+    // 1. Controlled Translucent Obsidian Glass Playfield (lets solid cabinet interior goddess art shine crisply)
+    const bgGrad = ctx.createRadialGradient(260, 270, 45, 260, 400, 460);
     if (this.feverLevel === 'super_fever') {
-      bgGrad.addColorStop(0, 'rgba(42, 21, 48, 0.72)');
-      bgGrad.addColorStop(0.55, 'rgba(18, 10, 28, 0.8)');
-      bgGrad.addColorStop(1, 'rgba(6, 6, 11, 0.88)');
+      bgGrad.addColorStop(0, 'rgba(34, 14, 46, 0.24)');
+      bgGrad.addColorStop(0.58, 'rgba(14, 7, 26, 0.42)');
+      bgGrad.addColorStop(1, 'rgba(6, 4, 14, 0.68)');
     } else if (this.feverLevel === 'fever') {
-      bgGrad.addColorStop(0, 'rgba(56, 14, 62, 0.72)');
-      bgGrad.addColorStop(0.55, 'rgba(24, 9, 40, 0.78)');
-      bgGrad.addColorStop(1, 'rgba(9, 5, 18, 0.88)');
+      bgGrad.addColorStop(0, 'rgba(42, 12, 54, 0.26)');
+      bgGrad.addColorStop(0.58, 'rgba(16, 7, 30, 0.44)');
+      bgGrad.addColorStop(1, 'rgba(7, 4, 16, 0.68)');
     } else {
-      bgGrad.addColorStop(0, 'rgba(36, 10, 48, 0.68)');
-      bgGrad.addColorStop(0.55, 'rgba(18, 7, 32, 0.76)');
-      bgGrad.addColorStop(1, 'rgba(8, 4, 16, 0.86)');
+      bgGrad.addColorStop(0, 'rgba(20, 8, 36, 0.24)');
+      bgGrad.addColorStop(0.58, 'rgba(12, 6, 26, 0.42)');
+      bgGrad.addColorStop(1, 'rgba(6, 4, 14, 0.68)');
     }
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
