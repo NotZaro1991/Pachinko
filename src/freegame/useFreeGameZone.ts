@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import {
   createFreeGameRoundId,
   FREE_GAME_MAP,
-  FREE_GAME_MAX_POINTS_PER_ROUND,
+  FREE_GAME_MAX_REWARD_MAP,
   type FreeGameHistoryRecord,
   type FreeGameId,
   type FreeGameOutcome,
@@ -23,6 +23,8 @@ export interface FreeGameZoneState {
   selectedGameId: FreeGameId | null;
   currentRoundId: string;
   latestOutcome: FreeGameOutcome | null;
+  scoreBeforeRound: number | null;
+  scoreAfterRound: number | null;
   sessionPointsEarned: number;
   sessionRoundsPlayed: number;
   history: FreeGameHistoryRecord[];
@@ -47,6 +49,8 @@ export function useFreeGameZone({
   const [selectedGameId, setSelectedGameId] = useState<FreeGameId | null>(null);
   const [currentRoundId, setCurrentRoundId] = useState<string>('');
   const [latestOutcome, setLatestOutcome] = useState<FreeGameOutcome | null>(null);
+  const [scoreBeforeRound, setScoreBeforeRound] = useState<number | null>(null);
+  const [scoreAfterRound, setScoreAfterRound] = useState<number | null>(null);
   const [sessionPointsEarned, setSessionPointsEarned] = useState<number>(0);
   const [sessionRoundsPlayed, setSessionRoundsPlayed] = useState<number>(0);
   const [history, setHistory] = useState<FreeGameHistoryRecord[]>(initialHistory);
@@ -54,7 +58,7 @@ export function useFreeGameZone({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [assistantMessage, setAssistantMessage] = useState<string>(
     welcomeMessage ||
-      'ยินดีต้อนรับสู่โหมดฟีเวอร์! เลือกเล่นมินิเกมทั้ง 6 แบบเพื่อสะสมแต้มพิเศษเข้าสู่ระบบปาจิงโกะหลักได้เลยค่ะ'
+      'ยินดีต้อนรับสู่โซนมินิเกมนีออนทั้ง 6 แบบ! เล่นจบรับแต้มเข้ากระเป๋าแล้วกลับไปยิงลูกเหล็กต่อได้ทันทีค่ะ'
   );
 
   // Strict single-claim idempotency guard: prevents double clicks & duplicate score awards
@@ -66,6 +70,8 @@ export function useFreeGameZone({
     setSelectedGameId(gameId);
     setCurrentRoundId(createFreeGameRoundId(gameId));
     setLatestOutcome(null);
+    setScoreBeforeRound(null);
+    setScoreAfterRound(null);
     setErrorMessage(null);
     setPhase('playing');
     setAssistantMessage(`${def.thaiName}: ${def.howToPlay}`);
@@ -76,6 +82,8 @@ export function useFreeGameZone({
     const def = FREE_GAME_MAP[selectedGameId];
     setCurrentRoundId(createFreeGameRoundId(selectedGameId));
     setLatestOutcome(null);
+    setScoreBeforeRound(null);
+    setScoreAfterRound(null);
     setErrorMessage(null);
     setPhase('playing');
     setAssistantMessage(`เริ่มรอบใหม่ของ ${def.thaiName} แล้ว ขอให้โชคดีนะคะ!`);
@@ -86,8 +94,10 @@ export function useFreeGameZone({
     setPhase('lobby');
     setSelectedGameId(null);
     setLatestOutcome(null);
+    setScoreBeforeRound(null);
+    setScoreAfterRound(null);
     setErrorMessage(null);
-    setAssistantMessage('เลือกมินิเกมใหม่ในโหมดฟีเวอร์ หรือกลับไปสนุกต่อที่กระดานปาจิงโกะได้เลยค่ะ');
+    setAssistantMessage('เลือกมินิเกมนีออนที่ชอบทั้ง 6 แบบ หรือกลับไปยิงลูกเหล็กต่อที่ตู้ปาจิงโกะได้เลยค่ะ');
   }, []);
 
   const completeRound = useCallback(
@@ -106,10 +116,8 @@ export function useFreeGameZone({
       setSubmitting(true);
       setErrorMessage(null);
 
-      const safePoints = Math.max(
-        0,
-        Math.min(FREE_GAME_MAX_POINTS_PER_ROUND, Math.round(rawOutcome.points))
-      );
+      const perGameMax = FREE_GAME_MAX_REWARD_MAP[rawOutcome.gameId] ?? 800;
+      const safePoints = Math.max(0, Math.min(perGameMax, Math.round(rawOutcome.points)));
       const outcome: FreeGameOutcome = {
         ...rawOutcome,
         points: safePoints,
@@ -118,6 +126,8 @@ export function useFreeGameZone({
       try {
         const res = await scoreInterface.awardMiniGamePoints(outcome);
         setLatestOutcome(outcome);
+        setScoreBeforeRound(res.previousTotalPoints);
+        setScoreAfterRound(res.updatedTotalPoints);
         setPhase('result');
 
         if (!res.duplicate) {
@@ -148,15 +158,19 @@ export function useFreeGameZone({
 
         if (outcome.tier === 'jackpot') {
           setAssistantMessage(
-            `สุดยอดแจ็กพอต! รับไปเลย +${outcome.points.toLocaleString()} แต้ม สะสมเข้าบัญชีหลักเรียบร้อยค่ะ!`
+            `สุดยอดแจ็กพอต! รับไปเลย +${outcome.points.toLocaleString()} แต้ม เข้ากระเป๋าคะแนนเรียบร้อยค่ะ!`
           );
         } else if (outcome.tier === 'great') {
           setAssistantMessage(
             `ยอดเยี่ยมมาก! คุณได้รับ +${outcome.points.toLocaleString()} แต้มจาก ${outcome.gameTitle} ค่ะ`
           );
+        } else if (outcome.points > 0) {
+          setAssistantMessage(
+            `จบเกมเรียบร้อย! รับ +${outcome.points.toLocaleString()} แต้ม ลองเล่นอีกครั้งหรือกลับไปยิงลูกเหล็กต่อได้เลยค่ะ`
+          );
         } else {
           setAssistantMessage(
-            `จบเกมเรียบร้อย! รับ +${outcome.points.toLocaleString()} แต้ม ลองเล่นอีกครั้งเพื่อลุ้นรางวัลใหญ่กันค่ะ`
+            `รอบนี้พลาดเป้านิดเดียวค่ะ (+0 แต้ม) กดเล่นอีกครั้งเพื่อแก้มือได้เลยนะคะ!`
           );
         }
       } catch (err) {
@@ -182,6 +196,8 @@ export function useFreeGameZone({
     selectedGameId,
     currentRoundId,
     latestOutcome,
+    scoreBeforeRound,
+    scoreAfterRound,
     sessionPointsEarned,
     sessionRoundsPlayed,
     history,

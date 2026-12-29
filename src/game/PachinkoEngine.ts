@@ -1,16 +1,20 @@
 import Matter from 'matter-js';
 import type { CabinetSkillId } from '../data/cabinetCustomization';
-import type { GateType, GoddessCharacter } from '../types/game';
+import type { GateType, GoddessCharacter, QualityPreset } from '../types/game';
 import { CABINET_CONFIG_MAP } from './cabinets/cabinetConfigs';
 import { MechanicalMovementEngine } from './cabinets/MechanicalMovementEngine';
 import type {
   BallJourneyRecord,
   BallJourneyState,
+  BonusSystemSnapshot,
   CabinetConfiguration,
   CabinetId,
   FinalCollectionChannelConfig,
   RoundLedgerSnapshot,
 } from './cabinets/types';
+import { BonusSystem, type BonusRewardEvent } from './systems/bonusSystem';
+import { ObstacleSystem, type ObstacleCollisionEvent } from './systems/obstacleSystem';
+import { SpinnerSystem } from './systems/spinnerSystem';
 
 export const BOARD_WIDTH = 520;
 export const BOARD_HEIGHT = 760;
@@ -139,6 +143,11 @@ export interface EngineCallbacks {
   }) => void;
   onActiveBallCountChange: (count: number) => void;
   onLedgerUpdated?: (snapshot: RoundLedgerSnapshot) => void;
+  onObstacleScored?: (event: ObstacleCollisionEvent & { awardedPoints: number }) => void;
+  onSpinnerScored?: (payload: { label: string; points: number; intensity: number }) => void;
+  onBonusEvent?: (event: BonusRewardEvent) => void;
+  onBonusSnapshotUpdated?: (snapshot: BonusSystemSnapshot) => void;
+  onFlipperSwing?: (side: 'left' | 'right') => void;
 }
 
 interface WindmillDef {
@@ -218,6 +227,9 @@ export class PachinkoEngine {
 
   private cabinetConfig: CabinetConfiguration = CABINET_CONFIG_MAP[1];
   private mechanicalEngine: MechanicalMovementEngine;
+  private spinnerSystem: SpinnerSystem;
+  private obstacleSystem: ObstacleSystem;
+  private bonusSystem: BonusSystem;
   private cabinetRailBodies: Matter.Body[] = [];
   private collectionChannels: CollectionChannelRuntime[] = [];
   private collectionSensorMap: Map<number, CollectionChannelRuntime> = new Map();
@@ -231,7 +243,9 @@ export class PachinkoEngine {
   private windmillBodyMap: Map<number, WindmillDef> = new Map();
   private windmillSpeedMultiplier = 0;
   private wallsForRender: Array<Array<{ x: number; y: number }>> = [];
+  private qualityPreset: QualityPreset = 'auto';
   private qualityTier: 'high' | 'medium' | 'low' = 'high';
+  private isMobileViewport = false;
   private qualityEvalTimer = 0;
   private readonly activeBallBodiesScratch: Matter.Body[] = [];
 
@@ -272,6 +286,11 @@ export class PachinkoEngine {
     });
     this.world = this.engine.world;
     this.mechanicalEngine = new MechanicalMovementEngine(this.world);
+    this.spinnerSystem = new SpinnerSystem(this.world);
+    this.obstacleSystem = new ObstacleSystem(this.world);
+    this.bonusSystem = new BonusSystem(
+      (CABINET_CONFIG_MAP[initialCabinetId] ?? CABINET_CONFIG_MAP[1]).bonusConfig
+    );
 
     this.initAdaptiveQualityTier();
     this.initVfxPools();
@@ -283,7 +302,9 @@ export class PachinkoEngine {
 
   private initAdaptiveQualityTier(): void {
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 6 : 6;
-    const isNarrowMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    this.isMobileViewport = width < 768;
+    const isNarrowMobile = width < 640;
     if (cores <= 2) {
       this.qualityTier = 'low';
     } else if (cores <= 4 || isNarrowMobile) {
@@ -293,7 +314,19 @@ export class PachinkoEngine {
     }
   }
 
+  public setQualityPreset(preset: QualityPreset): void {
+    this.qualityPreset = preset;
+    if (preset === 'auto') {
+      this.initAdaptiveQualityTier();
+    } else {
+      this.qualityTier = preset;
+    }
+    this.qualityEvalTimer = 0;
+    this.resizeCanvas();
+  }
+
   private evaluateAdaptiveQuality(dtSec: number): void {
+    if (this.qualityPreset !== 'auto') return;
     this.qualityEvalTimer += dtSec;
     if (this.qualityEvalTimer < 1.5 || this.fpsRingCount < 16) return;
     this.qualityEvalTimer = 0;
@@ -385,8 +418,57 @@ export class PachinkoEngine {
   public setWindmillSpeedMultiplier(mult: number): void {
     const safeMult = Math.min(2.6, Math.max(0, mult));
     this.windmillSpeedMultiplier = safeMult;
-    this.mechanicalEngine.setSpeedScale(safeMult <= 0 ? 0.9 : Math.max(0.75, safeMult * 0.72));
+    const mechScale = safeMult <= 0 ? 0.9 : Math.max(0.75, safeMult * 0.72);
+    this.mechanicalEngine.setSpeedScale(mechScale);
+    this.spinnerSystem.setSpeedScale(safeMult <= 0 ? 1 : Math.max(0.85, safeMult * 0.85));
     this.hasRenderedPausedFrame = false;
+  }
+
+  public setFlipper(side: 'left' | 'right', pressed: boolean): void {
+    const changed = this.obstacleSystem.setFlipperPressed(side, pressed);
+    if (changed && pressed) {
+      this.callbacks.onFlipperSwing?.(side);
+    }
+  }
+
+  public spawnMultiballBonus(count: number): number {
+    let spawned = 0;
+    const clampedCount = Math.min(4, Math.max(1, count));
+    for (let i = 0; i < clampedCount; i++) {
+      if (this.balls.size >= MAX_ACTIVE_BALLS) break;
+      const spread = (i - (clampedCount - 1) / 2) * 34;
+      const bx = 260 + spread + (Math.random() - 0.5) * 12;
+      const by = 108 + (i % 2) * 14;
+      this.spawnBallAt(bx, by, (Math.random() - 0.5) * 3.4, 1.4, true, false);
+      this.spawnParticleBurst(bx, by, 10, '#22d3ee');
+      this.spawnShockwave(bx, by, 34, '#22d3ee', 2.2);
+      spawned += 1;
+    }
+    if (spawned > 0) {
+      this.spawnFloatingPopup(260, 122, `MULTIBALL +${spawned}!`, '#22d3ee');
+      this.triggerImpactFlash('#22d3ee', 0.22);
+      this.triggerScreenShake(3.2);
+    }
+    return spawned;
+  }
+
+  public getBonusSnapshot(): BonusSystemSnapshot {
+    const dt = this.obstacleSystem.getDropTargetCounts();
+    return this.bonusSystem.getSnapshot(dt.remaining, dt.total);
+  }
+
+  private emitBonusSnapshot(): void {
+    this.callbacks.onBonusSnapshotUpdated?.(this.getBonusSnapshot());
+  }
+
+  private handleBonusReward(event: BonusRewardEvent | null): void {
+    if (!event) return;
+    if (event.spawnBalls && event.spawnBalls > 0) {
+      this.spawnMultiballBonus(event.spawnBalls);
+    }
+    this.spawnFloatingPopup(260, 152, event.title, event.accentColor);
+    this.callbacks.onBonusEvent?.(event);
+    this.emitBonusSnapshot();
   }
 
   public setAcceptingLaunches(accepting: boolean): void {
@@ -518,10 +600,18 @@ export class PachinkoEngine {
   }
 
   public resizeCanvas(): void {
-    const dpr =
+    if (typeof window !== 'undefined') {
+      this.isMobileViewport = window.innerWidth < 768;
+    }
+    const maxDpr =
       this.qualityTier === 'low'
         ? 1
-        : Math.min(window.devicePixelRatio || 1, this.qualityTier === 'medium' ? 1.5 : 2);
+        : this.isMobileViewport
+          ? 1.4
+          : this.qualityTier === 'medium'
+            ? 1.5
+            : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.canvas.width = Math.round(BOARD_WIDTH * dpr);
     this.canvas.height = Math.round(BOARD_HEIGHT * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -582,7 +672,7 @@ export class PachinkoEngine {
    * so both normal (14.8px) and golden giant (17.2px) steel balls always pass freely!
    */
   private hasGuaranteedBallClearance(x: number, y: number, pinRadius: number): boolean {
-    const minPinCenterDist = 33; // edge-to-edge gap >= 24.2px (safe for 17.2px golden giant ball)
+    const minPinCenterDist = 26.5; // edge-to-edge gap >= 18.1px (safe for 14.8px normal & 17.2px golden giant balls)
     for (const existing of this.pins) {
       if (Math.hypot(x - existing.x, y - existing.y) < minPinCenterDist) {
         return false;
@@ -590,17 +680,17 @@ export class PachinkoEngine {
     }
 
     // Keep clear of left chute divider (inner face ~62), right outer wall (~489), & bottom collection bays
-    if (x < 84 || x > 466 || y > 690) return false;
+    if (x < 76 || x > 474 || y > 698) return false;
 
-    // Keep clear of upper dome inner arc (radius 236 - half wall 9 = 227 -> keep center <= 201)
+    // Keep clear of upper dome inner arc (radius 236 - half wall 9 = 227 -> keep center <= 207)
     if (y < 248) {
       const distFromDomeCenter = Math.hypot(x - 260, y - 248);
-      if (distFromDomeCenter > 201) return false;
+      if (distFromDomeCenter > 207) return false;
     }
 
     // Keep clear of all 6 windmill sweep circles
     for (const wm of this.windmills) {
-      if (Math.hypot(x - wm.x, y - wm.y) < wm.radius + pinRadius + 25) {
+      if (Math.hypot(x - wm.x, y - wm.y) < wm.radius + pinRadius + 21) {
         return false;
       }
     }
@@ -609,13 +699,21 @@ export class PachinkoEngine {
     for (const gate of this.gates) {
       const dx = Math.abs(x - gate.x);
       const dy = Math.abs(y - gate.y);
-      if (dx < gate.width / 2 + 24 && dy < gate.height / 2 + 24) {
+      if (dx < gate.width / 2 + 20 && dy < gate.height / 2 + 20) {
         return false;
       }
     }
 
     // Keep clear of every dynamic cabinet mechanism's full sweep envelope
     if (this.mechanicalEngine.overlapsSweepEnvelope(x, y, pinRadius + 16)) {
+      return false;
+    }
+
+    // Keep clear of all cabinet spinners & mechanical obstacles (bumpers, targets, ramps, saucers, jackpot hole, flippers)
+    if (this.spinnerSystem.overlapsEnvelope(x, y, pinRadius + 8)) {
+      return false;
+    }
+    if (this.obstacleSystem.overlapsEnvelope(x, y, pinRadius + 8)) {
       return false;
     }
 
@@ -906,8 +1004,10 @@ export class PachinkoEngine {
     }
     this.collectionDividerBodies = [];
 
-    // Remove previous kinematic mechanisms & magnetic loops
+    // Remove previous kinematic mechanisms, spinners, obstacles & magnetic loops
     this.mechanicalEngine.clear();
+    this.spinnerSystem.clear();
+    this.obstacleSystem.clear();
   }
 
   /**
@@ -939,11 +1039,27 @@ export class PachinkoEngine {
       this.cabinetRailBodies.push(body);
     }
 
-    // 2. Load Dynamic 120Hz Mechanical Objects & Magnetic Loop Fields
+    // 2. Load Dynamic 120Hz Mechanical Objects, Spinners, Obstacles & Magnetic Loop Fields
     this.mechanicalEngine.load(cfg.mechanisms, cfg.magneticFields);
     this.mechanicalEngine.setSpeedScale(
       this.windmillSpeedMultiplier <= 0 ? 0.9 : Math.max(0.75, this.windmillSpeedMultiplier * 0.72)
     );
+    this.spinnerSystem.load(cfg.spinners);
+    this.spinnerSystem.setSpeedScale(
+      this.windmillSpeedMultiplier <= 0 ? 1 : Math.max(0.85, this.windmillSpeedMultiplier * 0.85)
+    );
+    this.obstacleSystem.load({
+      popBumpers: cfg.popBumpers,
+      slingshots: cfg.slingshots,
+      dropTargets: cfg.dropTargets,
+      standUpTargets: cfg.standUpTargets,
+      movingTargets: cfg.movingTargets,
+      ramps: cfg.ramps,
+      saucers: cfg.saucers,
+      jackpotHole: cfg.jackpotHole,
+      flippers: [],
+    });
+    this.bonusSystem.reset(cfg.bonusConfig);
 
     // 3. Build Bottom Final Collection Channels (Closed Multi-Bay Floor spanning x = 64..492)
     this.buildCollectionChannels(cfg.collectionChannels);
@@ -952,6 +1068,7 @@ export class PachinkoEngine {
     this.populatePlayfieldPins(cfg);
 
     this.emitLedgerSnapshot();
+    this.emitBonusSnapshot();
   }
 
   private buildCollectionChannels(channels: FinalCollectionChannelConfig[]): void {
@@ -1140,7 +1257,68 @@ export class PachinkoEngine {
       [350, 658],
       [398, 664],
     ];
-    lowerRows.forEach(([x, y]) => this.addPin(x, y, 4.3, false));
+    lowerRows.forEach(([x, y]) => this.addPin(x, y, 4.2, false));
+
+    // =========================================================================
+    // DENSE JAPANESE PACHINKO NAIL FOREST (หมุดกีดขวางเพิ่มความตื่นเต้นทั่วทั้งตู้)
+    // Automatically validated by hasGuaranteedBallClearance so steel balls
+    // bounce dramatically without ever jamming or blocking gates/spinners.
+    // =========================================================================
+
+    // 1. Classic Tenkugi / Gate Chevron Deflectors (หมุดนำร่องเหนือช่องรางวัล)
+    const chevronPins: Array<[number, number, boolean]> = [
+      // Above Super Gate (x = 260, y = 174)
+      [234, 114, true],
+      [286, 114, true],
+      [260, 102, true],
+      [204, 152, false],
+      [316, 152, false],
+      // Left & Right Wing Chevron Clusters
+      [114, 376, false],
+      [152, 378, true],
+      [406, 376, false],
+      [368, 378, true],
+      // Mid-Lower Hakama Funnel (above Fever Gate y = 524)
+      [226, 492, true],
+      [294, 492, true],
+      [260, 484, false],
+      [168, 540, false],
+      [352, 540, false],
+    ];
+    chevronPins.forEach(([x, y, isGold]) =>
+      this.addPin(x, y, isGold ? 4.4 : 4.0, isGold)
+    );
+
+    // 2. Full Staggered Hexagonal Nail Matrix spanning upper dome -> lower bays
+    const hexRows = [
+      { y: 78, xStart: 158, xEnd: 362, step: 30 },
+      { y: 106, xStart: 126, xEnd: 394, step: 30 },
+      { y: 136, xStart: 108, xEnd: 412, step: 30 },
+      { y: 164, xStart: 94, xEnd: 426, step: 30 },
+      { y: 196, xStart: 86, xEnd: 446, step: 30 },
+      { y: 224, xStart: 82, xEnd: 460, step: 30 },
+      { y: 254, xStart: 80, xEnd: 466, step: 30 },
+      { y: 290, xStart: 82, xEnd: 466, step: 30 },
+      { y: 326, xStart: 82, xEnd: 466, step: 30 },
+      { y: 364, xStart: 82, xEnd: 466, step: 30 },
+      { y: 404, xStart: 82, xEnd: 466, step: 30 },
+      { y: 444, xStart: 82, xEnd: 466, step: 30 },
+      { y: 484, xStart: 82, xEnd: 466, step: 30 },
+      { y: 520, xStart: 82, xEnd: 466, step: 30 },
+      { y: 554, xStart: 82, xEnd: 466, step: 30 },
+      { y: 586, xStart: 82, xEnd: 466, step: 30 },
+      { y: 618, xStart: 84, xEnd: 466, step: 30 },
+      { y: 650, xStart: 84, xEnd: 466, step: 30 },
+      { y: 682, xStart: 88, xEnd: 462, step: 30 },
+    ];
+
+    hexRows.forEach((row, rowIdx) => {
+      const offset = rowIdx % 2 === 0 ? 0 : Math.round(row.step / 2);
+      for (let x = row.xStart + offset; x <= row.xEnd; x += row.step) {
+        const isGoldAccent = (rowIdx + Math.round(x / row.step)) % 7 === 0;
+        this.addPin(x, row.y, isGoldAccent ? 4.3 : 3.9, isGoldAccent);
+      }
+    });
   }
 
   private attachCollisionHandlers(): void {
@@ -1198,6 +1376,109 @@ export class PachinkoEngine {
             isSpringOrKicker: hit.isSpringOrKicker,
             intensity: hit.energyIntensity,
           });
+          continue;
+        }
+
+        // 1.5 Cabinet-Specific Spinners (Single, Double, Triple, Counter-Rotating, Variable, Impact-Activated)
+        const spinnerObj = this.spinnerSystem.getSpinnerByBody(other);
+        if (spinnerObj) {
+          const hit = this.spinnerSystem.handleBallCollision(spinnerObj, meta.body);
+          meta.journeyState = 'COLLIDING';
+          if (ledgerRec && ledgerRec.state !== 'SETTLED') ledgerRec.state = 'COLLIDING';
+          Matter.Body.setVelocity(meta.body, {
+            x: meta.body.velocity.x * 0.38 + hit.impulseX,
+            y: meta.body.velocity.y * 0.38 + hit.impulseY,
+          });
+          const bx = meta.body.position.x;
+          const by = meta.body.position.y;
+          const awarded = Math.round(hit.points * this.bonusSystem.getBonusMultiplier());
+          this.spawnMetalSparks(bx, by, hit.impulseX * 0.5, hit.impulseY * 0.5, 8, hit.color);
+          this.spawnShockwave(bx, by, 32, hit.color, 2.2);
+          this.spawnElectricArc(spinnerObj.config.x, spinnerObj.config.y, bx, by, hit.color, 2.0);
+          this.spawnFloatingPopup(bx, by - 12, `+${awarded}`, hit.color);
+          this.callbacks.onSpinnerScored?.({
+            label: spinnerObj.config.label,
+            points: awarded,
+            intensity: hit.intensity,
+          });
+          const missionEvt = this.bonusSystem.recordMissionEvent('spinner');
+          if (missionEvt) {
+            this.handleBonusReward(missionEvt);
+          } else {
+            this.emitBonusSnapshot();
+          }
+          continue;
+        }
+
+        // 1.6 Cabinet Obstacles (Pop Bumpers, Slingshots, Drop Targets, Stand-up/Moving Targets, Ramps, Saucers, Jackpot Hole, Flippers)
+        const obsEvent = this.obstacleSystem.handleCollision(other, meta.body, ballId, performance.now());
+        if (obsEvent) {
+          meta.journeyState = obsEvent.kind === 'saucer' || obsEvent.kind === 'ramp' ? 'TRANSFERRING' : 'COLLIDING';
+          if (ledgerRec && ledgerRec.state !== 'SETTLED') ledgerRec.state = meta.journeyState;
+          const awardedPoints =
+            obsEvent.points > 0
+              ? Math.round(obsEvent.points * this.bonusSystem.getBonusMultiplier())
+              : 0;
+
+          if (obsEvent.kind === 'bumper' || obsEvent.kind === 'slingshot') {
+            this.spawnMetalSparks(obsEvent.x, obsEvent.y, 0, -2.5, 9, obsEvent.color);
+            this.spawnShockwave(obsEvent.x, obsEvent.y, 38, obsEvent.color, 2.5);
+            this.triggerScreenShake(obsEvent.kind === 'bumper' ? 2.2 : 1.5);
+          } else if (obsEvent.kind === 'drop_bank_clear' || obsEvent.kind === 'jackpot_hole') {
+            this.spawnParticleBurst(obsEvent.x, obsEvent.y, 20, obsEvent.color);
+            this.spawnShockwave(obsEvent.x, obsEvent.y, 76, obsEvent.color, 3.2);
+            this.triggerImpactFlash(obsEvent.color, 0.24);
+            this.triggerScreenShake(4.8);
+          } else if (obsEvent.kind === 'saucer') {
+            this.spawnParticleBurst(obsEvent.x, obsEvent.y, 14, obsEvent.color);
+            this.spawnShockwave(obsEvent.x, obsEvent.y, 48, obsEvent.color, 2.4);
+          } else if (obsEvent.kind !== 'flipper') {
+            this.spawnMetalSparks(obsEvent.x, obsEvent.y, 0, -1.5, 6, obsEvent.color);
+            this.spawnShockwave(obsEvent.x, obsEvent.y, 26, obsEvent.color, 1.8);
+          }
+
+          if (awardedPoints > 0) {
+            this.spawnFloatingPopup(
+              obsEvent.x,
+              obsEvent.y - 12,
+              obsEvent.kind === 'drop_bank_clear' || obsEvent.kind === 'jackpot_hole'
+                ? `${obsEvent.label} +${awardedPoints}`
+                : `+${awardedPoints}`,
+              obsEvent.color
+            );
+          }
+
+          this.callbacks.onObstacleScored?.({ ...obsEvent, awardedPoints });
+
+          if (obsEvent.triggersMultiball) {
+            this.handleBonusReward(this.bonusSystem.triggerMultiball());
+          }
+          if (obsEvent.triggersJackpot) {
+            this.handleBonusReward(this.bonusSystem.triggerJackpotMode());
+          }
+
+          const missionKind =
+            obsEvent.kind === 'bumper' || obsEvent.kind === 'slingshot'
+              ? 'bumper'
+              : obsEvent.kind === 'drop_target' || obsEvent.kind === 'drop_bank_clear'
+                ? 'drop_target'
+                : obsEvent.kind === 'stand_up_target' || obsEvent.kind === 'moving_target'
+                  ? 'target'
+                  : obsEvent.kind === 'saucer'
+                    ? 'saucer'
+                    : obsEvent.kind === 'jackpot_hole'
+                      ? 'jackpot'
+                      : null;
+          if (missionKind) {
+            const missionEvt = this.bonusSystem.recordMissionEvent(missionKind);
+            if (missionEvt) {
+              this.handleBonusReward(missionEvt);
+            } else {
+              this.emitBonusSnapshot();
+            }
+          } else if (obsEvent.kind === 'drop_target' || obsEvent.kind === 'drop_bank_clear') {
+            this.emitBonusSnapshot();
+          }
           continue;
         }
 
@@ -1426,6 +1707,18 @@ export class PachinkoEngine {
             channelLabel: channel.config.label,
             points: channel.config.points,
           });
+
+          // BALL SAVE window: refund +1 free ball when draining into outer low-point channel during active play
+          if (this.acceptingLaunches && channel.config.points <= 30 && !meta.isSplitBonus) {
+            const saveEvt = this.bonusSystem.tryConsumeBallSave();
+            if (saveEvt) {
+              this.spawnFloatingPopup(chX, chY - 28, 'BALL SAVE +1 ลูก!', '#34d399');
+              this.spawnShockwave(chX, chY, 44, '#34d399', 2.4);
+              this.callbacks.onBonusEvent?.(saveEvt);
+              this.emitBonusSnapshot();
+            }
+          }
+
           this.pendingScoreEvents = Math.max(0, this.pendingScoreEvents - 1);
         }
       }
@@ -1524,6 +1817,10 @@ export class PachinkoEngine {
 
     this.spawnBallAt(spawnX, spawnY, (Math.random() - 0.5) * 0.04, -launchSpeed, false, true);
     this.launchCount += 1;
+    if (this.launchCount === 1) {
+      this.bonusSystem.onFirstBallLaunched();
+      this.emitBonusSnapshot();
+    }
 
     // Skill #7: Split Shot — every 3rd launch spawns an extra free bonus ball near the upper crown!
     if (this.activeSkill === 'split_shot' && this.launchCount % 3 === 0 && this.balls.size < MAX_ACTIVE_BALLS) {
@@ -1721,14 +2018,20 @@ export class PachinkoEngine {
       }
     }
 
-    // Step synchronized 120Hz kinematic mechanical components & magnetic loop fields (zero-alloc scratch)
+    // Step synchronized 120Hz kinematic mechanical components, spinners, obstacles, bonus timers & magnetic loop fields
     this.activeBallBodiesScratch.length = 0;
     for (const meta of this.balls.values()) {
       if (!meta.consumed) {
         this.activeBallBodiesScratch.push(meta.body);
       }
     }
-    this.mechanicalEngine.step(FIXED_DT / 1000, this.activeBallBodiesScratch);
+    const dtSec = FIXED_DT / 1000;
+    this.mechanicalEngine.step(dtSec, this.activeBallBodiesScratch);
+    this.spinnerSystem.step(dtSec, modeBoost);
+    this.obstacleSystem.step(dtSec, now, this.activeBallBodiesScratch);
+    if (this.bonusSystem.step(dtSec)) {
+      this.emitBonusSnapshot();
+    }
 
     Matter.Engine.update(this.engine, FIXED_DT);
 
@@ -1853,7 +2156,13 @@ export class PachinkoEngine {
         continue;
       }
 
-      // 5. Displacement-based Safe Ball Recovery (NEVER silently deletes — releases cleanly into open collection drop!)
+      // 5. Displacement-based Safe Ball Recovery (skip while intentionally held inside a Saucer!)
+      if (this.obstacleSystem.isBallCaptured(ballId)) {
+        meta.anchorTime = now;
+        meta.anchorX = b.position.x;
+        meta.anchorY = b.position.y;
+        continue;
+      }
       const distFromAnchor = Math.hypot(b.position.x - meta.anchorX, b.position.y - meta.anchorY);
       if (distFromAnchor > 6.5) {
         meta.anchorTime = now;
@@ -1949,6 +2258,7 @@ export class PachinkoEngine {
 
     if (toRemove.length > 0) {
       for (const id of toRemove) {
+        this.obstacleSystem.releaseBallIfCaptured(id);
         const meta = this.balls.get(id);
         if (meta) {
           Matter.Composite.remove(this.world, meta.body);
@@ -2043,8 +2353,9 @@ export class PachinkoEngine {
   private render(interpAlpha = 1): void {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
-    const useGlow = this.qualityTier !== 'low';
-    const useBallGlow = useGlow && this.balls.size <= 28;
+    const useShadowGlow =
+      !this.isMobileViewport && this.qualityTier !== 'low' && this.lightingIntensity > 0.15;
+    const useBallGlow = useShadowGlow && this.balls.size <= 24;
 
     // Apply subtle impact screen shake (auto-disabled when reducedMotion is active)
     const shakeX =
@@ -2074,13 +2385,15 @@ export class PachinkoEngine {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
 
-    // Subtle radial shrine arcs behind pins
+    // Subtle radial shrine arcs behind pins (tinted by cabinet secondary color or Moon Float lavender)
     ctx.save();
     ctx.strokeStyle =
       this.feverLevel === 'super_fever'
         ? `rgba(251, 191, 36, ${0.14 * this.lightingIntensity})`
-        : `rgba(255, 255, 255, ${0.045 * this.lightingIntensity})`;
-    ctx.lineWidth = 1;
+        : this.activeSkill === 'moon_float'
+          ? `rgba(192, 132, 252, ${0.16 * this.lightingIntensity})`
+          : `rgba(255, 255, 255, ${0.045 * this.lightingIntensity})`;
+    ctx.lineWidth = this.activeSkill === 'moon_float' ? 1.4 : 1;
     for (let r = 80; r <= 230; r += 38) {
       ctx.beginPath();
       ctx.arc(260, 248, r, Math.PI, Math.PI * 2);
@@ -2095,7 +2408,7 @@ export class PachinkoEngine {
       0,
       this.feverLevel === 'super_fever'
         ? `rgba(251, 191, 36, ${0.22 * this.lightingIntensity})`
-        : this.activeCharacter.accentGlow.replace(/0\.\d+\)/, `${0.16 * this.lightingIntensity})`)
+        : this.activeCharacter.accentGlow.replace(/0\.\d+\)/, `${0.15 * this.lightingIntensity})`)
     );
     auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = auraGrad;
@@ -2136,20 +2449,69 @@ export class PachinkoEngine {
       ctx.restore();
     }
 
-    // 2. Launch Lane Metallic Track Highlight (extra wide 25px clear lane)
+    // 2. Launch Lane Metallic Track Highlight (tinted with Cabinet Accent or Rapid Storm boost chevrons)
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.fillStyle =
+      this.activeSkill === 'rapid_storm'
+        ? 'rgba(244, 63, 94, 0.085)'
+        : 'rgba(255, 255, 255, 0.035)';
     ctx.fillRect(29, 255, 25, 470);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle =
+      this.activeSkill === 'rapid_storm'
+        ? 'rgba(244, 114, 182, 0.45)'
+        : `${this.cabinetConfig.accentColor}44`;
+    ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 8]);
     ctx.beginPath();
     ctx.moveTo(41.5, 710);
     ctx.lineTo(41.5, 248);
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rapid Storm Skill: ascending boost chevrons along the launch lane
+    if (this.activeSkill === 'rapid_storm') {
+      const shift = (this.timeElapsed * 90) % 44;
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 1.8;
+      for (let cy = 670 - shift; cy >= 280; cy -= 44) {
+        const fade = Math.max(0.2, Math.min(0.85, (cy - 260) / 380));
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        ctx.moveTo(35, cy + 5);
+        ctx.lineTo(41.5, cy - 2);
+        ctx.lineTo(48, cy + 5);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Split Shot Skill: 3-shot charge gauge right beside the launch lane exit
+    if (this.activeSkill === 'split_shot') {
+      const mod = this.launchCount % 3; // 0 -> 1st shot, 1 -> 2nd shot, 2 -> NEXT SHOT SPLITS!
+      const isReady = mod === 2;
+      ctx.fillStyle = 'rgba(10, 6, 20, 0.85)';
+      ctx.strokeStyle = isReady ? '#f472b6' : 'rgba(244, 114, 182, 0.4)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(57, 244, 34, 42, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let d = 0; d < 3; d++) {
+        const filled = d <= mod;
+        ctx.beginPath();
+        ctx.arc(66 + d * 8, 257, 2.7, 0, Math.PI * 2);
+        ctx.fillStyle = filled ? (isReady ? '#fde047' : '#f472b6') : 'rgba(255,255,255,0.2)';
+        ctx.fill();
+      }
+      ctx.fillStyle = isReady ? '#fde047' : '#fbcfe8';
+      ctx.font = '700 8.5px "Noto Sans Thai", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isReady ? 'แยก!' : `${mod + 1}/3`, 74, 276);
+    }
     ctx.restore();
 
-    // 3. Animated RGB Playfield Dome Rim
+    // 3. Cabinet-Signature Playfield Dome Rim (Unique Cabinet Color in Normal Mode; RGB in Fever)
     ctx.save();
     const hueShift =
       this.feverLevel === 'super_fever'
@@ -2160,18 +2522,57 @@ export class PachinkoEngine {
     const rimColor =
       this.feverLevel === 'fever' || this.feverLevel === 'super_fever'
         ? `hsl(${hueShift}, 95%, 64%)`
-        : this.activeCharacter.primaryColor;
+        : this.activeSkill === 'moon_float'
+          ? '#c084fc'
+          : this.cabinetConfig.accentColor;
+
+    // Lightweight outer glow stroke when shadowBlur is off on mobile
+    if (!useShadowGlow) {
+      ctx.strokeStyle = rimColor;
+      ctx.globalAlpha = 0.24;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(260, 248, 238, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     ctx.strokeStyle = rimColor;
     ctx.lineWidth = 3.5;
-    ctx.shadowColor = rimColor;
-    ctx.shadowBlur = 14 * this.lightingIntensity;
+    if (useShadowGlow) {
+      ctx.shadowColor = rimColor;
+      ctx.shadowBlur = 14 * this.lightingIntensity;
+    }
     ctx.beginPath();
     ctx.arc(260, 248, 238, Math.PI, Math.PI * 2);
     ctx.stroke();
 
-    // Brushed metallic structural guide rails
+    // Secondary inner cabinet accent arc (reinforces 10-cabinet visual distinction)
     ctx.shadowBlur = 0;
+    ctx.strokeStyle = this.cabinetConfig.secondaryColor;
+    ctx.globalAlpha = 0.34;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(260, 248, 231, Math.PI + 0.12, Math.PI * 2 - 0.12);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Subtle Glass Arch Cabinet Signature Watermark (ตู้ XX · ENGLISH NAME)
+    const cabBadgeText = `ตู้ ${String(this.cabinetConfig.id).padStart(2, '0')} · ${this.cabinetConfig.englishName}`;
+    ctx.font = '700 10px "JetBrains Mono", "Noto Sans Thai", sans-serif';
+    const badgeW = Math.min(228, ctx.measureText(cabBadgeText).width + 20);
+    ctx.fillStyle = 'rgba(10, 6, 20, 0.8)';
+    ctx.strokeStyle = `${this.cabinetConfig.accentColor}99`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(260 - badgeW / 2, 16, badgeW, 19, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = this.cabinetConfig.accentColor;
+    ctx.textAlign = 'center';
+    ctx.fillText(cabBadgeText, 260, 29);
+
+    // Brushed metallic structural guide rails
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
@@ -2186,11 +2587,23 @@ export class PachinkoEngine {
     for (const rail of this.cabinetConfig.staticRails) {
       const railColor = rail.color ?? this.cabinetConfig.accentColor;
       ctx.save();
+      ctx.lineCap = 'round';
+      if (!useShadowGlow) {
+        ctx.strokeStyle = railColor;
+        ctx.globalAlpha = 0.25;
+        ctx.lineWidth = (rail.thickness ?? 8) * 1.35;
+        ctx.beginPath();
+        ctx.moveTo(rail.x1, rail.y1);
+        ctx.lineTo(rail.x2, rail.y2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.strokeStyle = railColor;
       ctx.lineWidth = (rail.thickness ?? 8) * 0.78;
-      ctx.lineCap = 'round';
-      ctx.shadowColor = railColor;
-      ctx.shadowBlur = 10 * this.lightingIntensity;
+      if (useShadowGlow) {
+        ctx.shadowColor = railColor;
+        ctx.shadowBlur = 10 * this.lightingIntensity;
+      }
       ctx.beginPath();
       ctx.moveTo(rail.x1, rail.y1);
       ctx.lineTo(rail.x2, rail.y2);
@@ -2208,8 +2621,10 @@ export class PachinkoEngine {
     }
     ctx.restore();
 
-    // 3.5 Dynamic Cabinet Mechanical Components & Magnetic Fields (120Hz Synchronized)
-    this.mechanicalEngine.render(ctx, this.lightingIntensity);
+    // 3.5 Dynamic Cabinet Mechanical Components, Spinners, Obstacles & Magnetic Fields (120Hz Synchronized)
+    this.mechanicalEngine.render(ctx, this.lightingIntensity, useShadowGlow);
+    this.spinnerSystem.render(ctx, interpAlpha, this.lightingIntensity, useShadowGlow);
+    this.obstacleSystem.render(ctx, interpAlpha, this.lightingIntensity, useShadowGlow);
 
     // 4. Motorized Ball-Hitting Windmills (6 Spinners — idle when windmillSpeedMultiplier === 0)
     const isLightningSkill = this.activeSkill === 'lightning_spinners';
@@ -2238,7 +2653,7 @@ export class PachinkoEngine {
 
       if (wm.flash > 0.05) {
         ctx.beginPath();
-        ctx.arc(0, 0, r + 8 * wm.flash, 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.max(1, r + 8 * wm.flash), 0, Math.PI * 2);
         ctx.strokeStyle = '#ffffff';
         ctx.globalAlpha = wm.flash * 0.85;
         ctx.lineWidth = 2;
@@ -2259,7 +2674,7 @@ export class PachinkoEngine {
           : '#64748b'
       );
       ctx.fillStyle = bladeGrad;
-      if (useGlow) {
+      if (useShadowGlow) {
         ctx.shadowColor = windmillsSpinning ? bladeColor : 'rgba(148,163,184,0.4)';
         ctx.shadowBlur =
           (windmillsSpinning ? 9 + wm.flash * 12 : 4 + wm.flash * 8) * this.lightingIntensity;
@@ -2280,9 +2695,12 @@ export class PachinkoEngine {
       ctx.restore();
     }
 
-    // 6. Scoring Gates (Illuminated Pachinko Tulips with Wide Mouths + Skill Halos)
+    // 6. Scoring Gates (Illuminated Pachinko Tulips with Wide Mouths + Skill Visual Cues)
     const showFieldHalo =
       this.activeSkill === 'magnet_pull' || this.activeSkill === 'lucky_gates';
+    const isScoreBoostSkill =
+      this.activeSkill === 'divine_score' || this.activeSkill === 'golden_giant';
+    const isFeverSurgeSkill = this.activeSkill === 'fever_surge';
     for (const gate of this.gates) {
       const gateColor =
         gate.type === 'character' ? this.activeCharacter.primaryColor : gate.color;
@@ -2302,6 +2720,15 @@ export class PachinkoEngine {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
+      } else if (isFeverSurgeSkill && (gate.type === 'fever' || gate.type === 'super')) {
+        // Fever Surge Skill: luminous rose-gold halo around Fever & Super gates
+        ctx.beginPath();
+        ctx.arc(0, 0, 32 + pulse * 6, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.globalAlpha = 0.32 * pulse;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
 
       // Pocket cup backdrop
@@ -2310,11 +2737,22 @@ export class PachinkoEngine {
       ctx.roundRect(-gate.width / 2 - 4, -gate.height / 2 - 2, gate.width + 8, gate.height + 10, 6);
       ctx.fill();
 
+      // Lightweight outer neon glow when shadowBlur is off on mobile
+      if (!useShadowGlow) {
+        ctx.strokeStyle = gateColor;
+        ctx.globalAlpha = 0.26 + gate.flash * 0.35;
+        ctx.lineWidth = 5.5 + gate.flash * 2.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
       // Glowing rim
-      ctx.strokeStyle = gateColor;
+      ctx.strokeStyle = isScoreBoostSkill && gate.type !== 'normal' ? '#fde047' : gateColor;
       ctx.lineWidth = 2.2 + gate.flash * 2.5;
-      ctx.shadowColor = gateColor;
-      ctx.shadowBlur = (10 + gate.flash * 20) * pulse * this.lightingIntensity;
+      if (useShadowGlow) {
+        ctx.shadowColor = gateColor;
+        ctx.shadowBlur = (10 + gate.flash * 20) * pulse * this.lightingIntensity;
+      }
       ctx.stroke();
 
       // Inner neon entrance slit
@@ -2329,9 +2767,15 @@ export class PachinkoEngine {
       ctx.font = '700 10px "Noto Sans Thai", "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(gate.label, 0, 3);
-      ctx.fillStyle = gateColor;
+      ctx.fillStyle = isScoreBoostSkill && gate.type !== 'normal' ? '#fde047' : gateColor;
       ctx.font = '700 10px "JetBrains Mono", monospace';
-      ctx.fillText(`+${gate.pointsLabel}`, 0, 25);
+      const boostTag =
+        this.activeSkill === 'divine_score' && gate.type !== 'normal'
+          ? ' +50%'
+          : this.activeSkill === 'golden_giant' && gate.type !== 'normal'
+            ? ' +25%'
+            : '';
+      ctx.fillText(`+${gate.pointsLabel}${boostTag}`, 0, 25);
       ctx.restore();
     }
 
@@ -2410,8 +2854,10 @@ export class PachinkoEngine {
       // Neon rim border
       ctx.strokeStyle = cfg.color;
       ctx.lineWidth = 1.6 + ch.flash * 2.2;
-      ctx.shadowColor = cfg.color;
-      ctx.shadowBlur = (6 + ch.flash * 16) * this.lightingIntensity;
+      if (useShadowGlow) {
+        ctx.shadowColor = cfg.color;
+        ctx.shadowBlur = (6 + ch.flash * 16) * this.lightingIntensity;
+      }
       ctx.beginPath();
       ctx.roundRect(cfg.x1 + 2, topY, w - 4, h, 5);
       ctx.stroke();
@@ -2450,8 +2896,9 @@ export class PachinkoEngine {
         : null;
       const isGoldLook = !isSuperFeverNeon && meta.isGolden;
 
-      // Neon Motion Trail Ribbon (7-Color Super Fever / Skill / Fever Reactive)
-      if (meta.trail.length > 2) {
+      // Neon Motion Trail Ribbon (lightweight on mobile when many balls are active)
+      const renderTrails = !this.isMobileViewport || this.balls.size <= 22;
+      if (renderTrails && meta.trail.length > 2) {
         ctx.save();
         ctx.lineCap = 'round';
         const trailRgb = superNeon
@@ -2465,7 +2912,8 @@ export class PachinkoEngine {
                 : this.activeSkill === 'hyper_bounce'
                   ? '52, 211, 153'
                   : '226, 232, 240';
-        for (let i = 1; i < meta.trail.length; i++) {
+        const startIdx = this.isMobileViewport ? Math.max(1, meta.trail.length - 3) : 1;
+        for (let i = startIdx; i < meta.trail.length; i++) {
           const p0 = meta.trail[i - 1];
           const p1 = meta.trail[i];
           const ratio = i / meta.trail.length;
@@ -2520,8 +2968,10 @@ export class PachinkoEngine {
 
       // Distinct 7-style neon markings during Super Fever
       if (superNeon) {
-        ctx.shadowBlur = 4;
-        ctx.shadowColor = superNeon.core;
+        if (useBallGlow) {
+          ctx.shadowBlur = 4;
+          ctx.shadowColor = superNeon.core;
+        }
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.lineWidth = 1.15;
@@ -2603,8 +3053,10 @@ export class PachinkoEngine {
       ctx.globalAlpha = alpha * 0.88;
       ctx.strokeStyle = ring.color;
       ctx.lineWidth = Math.max(0.8, ring.lineWidth * alpha);
-      ctx.shadowColor = ring.color;
-      ctx.shadowBlur = 12 * this.lightingIntensity;
+      if (useShadowGlow) {
+        ctx.shadowColor = ring.color;
+        ctx.shadowBlur = 12 * this.lightingIntensity;
+      }
       ctx.beginPath();
       ctx.arc(ring.x, ring.y, Math.max(0.5, ring.radius), 0, Math.PI * 2);
       ctx.stroke();
@@ -2624,8 +3076,10 @@ export class PachinkoEngine {
       // Outer glowing plasma stroke
       ctx.strokeStyle = arc.color;
       ctx.lineWidth = arc.width * 2.1;
-      ctx.shadowColor = arc.color;
-      ctx.shadowBlur = 14 * this.lightingIntensity;
+      if (useShadowGlow) {
+        ctx.shadowColor = arc.color;
+        ctx.shadowBlur = 14 * this.lightingIntensity;
+      }
       ctx.beginPath();
       ctx.moveTo(arc.points[0].x, arc.points[0].y);
       for (let k = 1; k < arc.points.length; k++) {
@@ -2651,7 +3105,7 @@ export class PachinkoEngine {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.size;
         ctx.lineCap = 'round';
-        if (useGlow) {
+        if (useShadowGlow) {
           ctx.shadowColor = p.color;
           ctx.shadowBlur = 5;
         }
@@ -2730,7 +3184,8 @@ export class PachinkoEngine {
       const rawDt = now - this.lastFrameTime;
       this.lastFrameTime = now;
 
-      if (!this.paused) {
+      const tabHidden = typeof document !== 'undefined' && document.hidden;
+      if (!this.paused && !tabHidden) {
         if (rawDt > 0 && rawDt < 250) {
           const sample = 1000 / rawDt;
           if (this.fpsRingCount < this.fpsRing.length) {
@@ -2797,8 +3252,10 @@ export class PachinkoEngine {
     this.floatingScores = [];
     this.collectedTrayVisual = 0;
     this.launchCount = 0;
+    this.bonusSystem.reset(this.cabinetConfig.bonusConfig);
     this.callbacks.onActiveBallCountChange(0);
     this.emitLedgerSnapshot();
+    this.emitBonusSnapshot();
   }
 
   public destroy(): void {

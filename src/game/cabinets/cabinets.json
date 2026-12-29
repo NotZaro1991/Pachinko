@@ -1,0 +1,1090 @@
+[
+  {
+    "id": 1,
+    "code": "CABINET 01",
+    "englishName": "DRAGON SPINNER",
+    "thaiName": "มังกรใบพัดหมุน",
+    "subtitle": "ใบพัดมังกรหมุนสวนทาง 3 ชุด · เป้าหมายยุบตัวไฟมังกร · กันชนเกล็ดเพลิง · ฟลิปเปอร์คู่",
+    "accentColor": "#f97316",
+    "secondaryColor": "#fbbf24",
+    "soundTheme": "dragon",
+    "staticRails": [
+      { "id": "c1_r_l1", "x1": 78, "y1": 208, "x2": 146, "y2": 236, "thickness": 7, "restitution": 0.62, "color": "#f97316" },
+      { "id": "c1_r_r1", "x1": 442, "y1": 208, "x2": 374, "y2": 236, "thickness": 7, "restitution": 0.62, "color": "#fbbf24" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c1_slide_low",
+        "label": "แถบเลื่อนหางมังกร",
+        "kind": "horizontal_slide",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 66,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 58,
+        "speed": 1.6,
+        "phase": 0,
+        "animationDurationMs": 3900,
+        "activationCondition": "continuous",
+        "restitution": 0.72,
+        "color": "#f97316",
+        "glow": "rgba(249, 115, 22, 0.85)"
+      },
+      {
+        "id": "c1_gate_impact",
+        "label": "ประตูมังกรเปิดเมื่อชน",
+        "kind": "impact_gate",
+        "shape": "rect",
+        "x": 260,
+        "y": 124,
+        "width": 54,
+        "height": 8,
+        "baseAngle": 0,
+        "movementLimit": 32,
+        "speed": 2.4,
+        "phase": 0,
+        "animationDurationMs": 2600,
+        "activationCondition": "on_hit",
+        "restitution": 0.75,
+        "color": "#fbbf24",
+        "glow": "rgba(251, 191, 36, 0.85)"
+      }
+    ],
+    "spinners": [
+      { "id": "c1_sp_c", "label": "ใบพัดหัวใจมังกร", "type": "triple", "x": 260, "y": 338, "radius": 27, "bladeCount": 3, "angularSpeed": 2.6, "direction": 1, "impactForce": 8.2, "color": "#f97316", "glow": "rgba(249,115,22,0.9)" },
+      { "id": "c1_sp_l", "label": "ใบพัดปีกซ้าย", "type": "counter_rotating", "x": 196, "y": 292, "radius": 21, "bladeCount": 2, "angularSpeed": 2.9, "direction": -1, "impactForce": 7.4, "color": "#fbbf24", "glow": "rgba(251,191,36,0.85)" },
+      { "id": "c1_sp_r", "label": "ใบพัดปีกขวา", "type": "counter_rotating", "x": 324, "y": 292, "radius": 21, "bladeCount": 2, "angularSpeed": 2.9, "direction": 1, "impactForce": 7.4, "color": "#ef4444", "glow": "rgba(239,68,68,0.85)" }
+    ],
+    "popBumpers": [
+      { "id": "c1_pb_l", "label": "กันชนเกล็ดซ้าย", "x": 196, "y": 392, "radius": 15, "kickForce": 10.4, "points": 25, "color": "#fbbf24", "glow": "rgba(251,191,36,0.9)" },
+      { "id": "c1_pb_r", "label": "กันชนเกล็ดขวา", "x": 324, "y": 392, "radius": 15, "kickForce": 10.4, "points": 25, "color": "#f97316", "glow": "rgba(249,115,22,0.9)" }
+    ],
+    "slingshots": [
+      { "id": "c1_sl_l", "label": "สลิงเพลิงซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.62, "kickForce": 10.0, "points": 20, "color": "#f97316" },
+      { "id": "c1_sl_r", "label": "สลิงเพลิงขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.62, "kickForce": 10.0, "points": 20, "color": "#fbbf24" }
+    ],
+    "dropTargets": [
+      { "id": "c1_dt_1", "label": "เป้าเกล็ด 1", "x": 224, "y": 448, "width": 20, "height": 8, "angle": 0, "points": 40, "color": "#f97316" },
+      { "id": "c1_dt_2", "label": "เป้าเกล็ด 2", "x": 260, "y": 448, "width": 20, "height": 8, "angle": 0, "points": 40, "color": "#fbbf24" },
+      { "id": "c1_dt_3", "label": "เป้าเกล็ด 3", "x": 296, "y": 448, "width": 20, "height": 8, "angle": 0, "points": 40, "color": "#ef4444" }
+    ],
+    "standUpTargets": [
+      { "id": "c1_st_1", "label": "แท่นมังกรซ้าย", "x": 168, "y": 146, "width": 10, "height": 22, "angle": 0.35, "points": 35, "color": "#fbbf24" },
+      { "id": "c1_st_2", "label": "แท่นมังกรขวา", "x": 352, "y": 146, "width": 10, "height": 22, "angle": -0.35, "points": 35, "color": "#f97316" }
+    ],
+    "movingTargets": [],
+    "ramps": [
+      { "id": "c1_ramp_l", "label": "รางเหินมังกรซ้าย", "x1": 94, "y1": 494, "x2": 152, "y2": 532, "boostForce": 7.6, "color": "#fbbf24" },
+      { "id": "c1_ramp_r", "label": "รางเหินมังกรขวา", "x1": 426, "y1": 494, "x2": 368, "y2": 532, "boostForce": 7.6, "color": "#f97316" }
+    ],
+    "saucers": [
+      { "id": "c1_saucer", "label": "หลุมไข่มุกมังกร", "x": 260, "y": 244, "radius": 14, "holdMs": 420, "ejectVx": 4.2, "ejectVy": -6.8, "points": 80, "triggersMultiball": true, "color": "#fbbf24" }
+    ],
+    "jackpotHole": { "id": "c1_jp", "label": "ถ้ำแจ็กพอตมังกร", "x": 260, "y": 394, "radius": 13, "points": 220, "color": "#ef4444" },
+    "flippers": [
+      { "id": "c1_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#f97316" },
+      { "id": "c1_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#fbbf24" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 10,
+      "multiballCount": 2,
+      "jackpotDurationSec": 14,
+      "mission": { "id": "m_dragon", "title": "ชนใบพัดมังกรครบ 6 ครั้ง", "targetKind": "spinner", "requiredHits": 6, "rewardPoints": 300 }
+    },
+    "magneticFields": [],
+    "customPins": [[212, 128, true], [308, 128, true], [260, 476, true]],
+    "collectionChannels": [
+      { "id": "c1_ch_1", "label": "เกล็ดซ้าย", "x1": 64, "x2": 196, "y": 726, "points": 25, "color": "#f97316", "glow": "rgba(249,115,22,0.7)" },
+      { "id": "c1_ch_2", "label": "บัลลังก์มังกร", "x1": 196, "x2": 324, "y": 726, "points": 65, "color": "#fbbf24", "glow": "rgba(251,191,36,0.85)" },
+      { "id": "c1_ch_3", "label": "เกล็ดขวา", "x1": 324, "x2": 492, "y": 726, "points": 25, "color": "#ef4444", "glow": "rgba(239,68,68,0.7)" }
+    ]
+  },
+  {
+    "id": 2,
+    "code": "CABINET 02",
+    "englishName": "OCEAN FORTUNE",
+    "thaiName": "มหาสมุทรนำโชค",
+    "subtitle": "น้ำวนแม่เหล็กใต้ทะเล · หลุมหอยมุกคู่ · แผงกั้นกระแสน้ำเคลื่อนที่ · รางคลื่นสมุทร",
+    "accentColor": "#06b6d4",
+    "secondaryColor": "#38bdf8",
+    "soundTheme": "ocean",
+    "staticRails": [
+      { "id": "c2_wave_l", "x1": 74, "y1": 456, "x2": 152, "y2": 492, "thickness": 7, "restitution": 0.56, "color": "#06b6d4" },
+      { "id": "c2_wave_r", "x1": 446, "y1": 456, "x2": 368, "y2": 492, "thickness": 7, "restitution": 0.56, "color": "#38bdf8" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c2_divider",
+        "label": "แผงกั้นกระแสน้ำ",
+        "kind": "moving_divider",
+        "shape": "rect",
+        "x": 260,
+        "y": 462,
+        "width": 54,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 56,
+        "speed": 1.45,
+        "phase": 0.5,
+        "animationDurationMs": 4300,
+        "activationCondition": "continuous",
+        "restitution": 0.65,
+        "color": "#06b6d4",
+        "glow": "rgba(6, 182, 212, 0.85)"
+      },
+      {
+        "id": "c2_tide_gate",
+        "label": "ประตูน้ำขึ้น-น้ำลง",
+        "kind": "timed_gate",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 72,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 46,
+        "speed": 1.5,
+        "phase": 0,
+        "animationDurationMs": 4200,
+        "activationCondition": "timed_cycle",
+        "restitution": 0.64,
+        "color": "#38bdf8",
+        "glow": "rgba(56, 189, 248, 0.85)"
+      }
+    ],
+    "spinners": [
+      { "id": "c2_sp_c", "label": "กังหันกระแสน้ำ", "type": "variable_speed", "x": 260, "y": 334, "radius": 24, "bladeCount": 4, "angularSpeed": 2.2, "direction": 1, "impactForce": 7.5, "color": "#06b6d4", "glow": "rgba(6,182,212,0.85)" }
+    ],
+    "popBumpers": [
+      { "id": "c2_pb_1", "label": "ปะการังซ้าย", "x": 196, "y": 274, "radius": 15, "kickForce": 9.8, "points": 25, "color": "#38bdf8", "glow": "rgba(56,189,248,0.88)" },
+      { "id": "c2_pb_2", "label": "ปะการังขวา", "x": 324, "y": 274, "radius": 15, "kickForce": 9.8, "points": 25, "color": "#2dd4bf", "glow": "rgba(45,212,191,0.88)" }
+    ],
+    "slingshots": [
+      { "id": "c2_sl_l", "label": "คลื่นสะท้อนซ้าย", "x": 96, "y": 602, "width": 44, "height": 9, "angle": 0.58, "kickForce": 9.6, "points": 20, "color": "#06b6d4" },
+      { "id": "c2_sl_r", "label": "คลื่นสะท้อนขวา", "x": 424, "y": 602, "width": 44, "height": 9, "angle": -0.58, "kickForce": 9.6, "points": 20, "color": "#2dd4bf" }
+    ],
+    "dropTargets": [
+      { "id": "c2_dt_1", "label": "หอยมุก 1", "x": 224, "y": 236, "width": 20, "height": 8, "angle": 0, "points": 40, "color": "#38bdf8" },
+      { "id": "c2_dt_2", "label": "หอยมุก 2", "x": 260, "y": 236, "width": 20, "height": 8, "angle": 0, "points": 40, "color": "#2dd4bf" },
+      { "id": "c2_dt_3", "label": "หอยมุก 3", "x": 296, "y": 236, "width": 20, "height": 8, "angle": 0, "points": 40, "color": "#06b6d4" }
+    ],
+    "standUpTargets": [
+      { "id": "c2_st_1", "label": "คริสตัลทะเลซ้าย", "x": 168, "y": 144, "width": 10, "height": 22, "angle": 0.3, "points": 35, "color": "#2dd4bf" },
+      { "id": "c2_st_2", "label": "คริสตัลทะเลขวา", "x": 352, "y": 144, "width": 10, "height": 22, "angle": -0.3, "points": 35, "color": "#38bdf8" }
+    ],
+    "movingTargets": [
+      { "id": "c2_mt_1", "label": "ปลาโลมานำโชค", "x": 260, "y": 124, "width": 34, "height": 10, "axis": "x", "range": 56, "speed": 1.7, "phase": 0, "points": 60, "color": "#67e8f9" }
+    ],
+    "ramps": [
+      { "id": "c2_ramp_l", "label": "รางคลื่นซ้าย", "x1": 88, "y1": 212, "x2": 152, "y2": 238, "boostForce": 7.5, "color": "#38bdf8" },
+      { "id": "c2_ramp_r", "label": "รางคลื่นขวา", "x1": 432, "y1": 212, "x2": 368, "y2": 238, "boostForce": 7.5, "color": "#2dd4bf" }
+    ],
+    "saucers": [
+      { "id": "c2_sc_l", "label": "หอยมุกซ้าย", "x": 196, "y": 388, "radius": 14, "holdMs": 420, "ejectVx": 5.0, "ejectVy": -6.5, "points": 75, "triggersMultiball": true, "color": "#38bdf8" },
+      { "id": "c2_sc_r", "label": "หอยมุกขวา", "x": 324, "y": 388, "radius": 14, "holdMs": 420, "ejectVx": -5.0, "ejectVy": -6.5, "points": 75, "triggersMultiball": false, "color": "#2dd4bf" }
+    ],
+    "jackpotHole": { "id": "c2_jp", "label": "วังไข่มุกแจ็กพอต", "x": 260, "y": 408, "radius": 13, "points": 220, "color": "#67e8f9" },
+    "flippers": [
+      { "id": "c2_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#06b6d4" },
+      { "id": "c2_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#2dd4bf" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 12,
+      "multiballCount": 2,
+      "jackpotDurationSec": 15,
+      "mission": { "id": "m_ocean", "title": "เข้าหลุมหอยมุกครบ 3 ครั้ง", "targetKind": "saucer", "requiredHits": 3, "rewardPoints": 320 }
+    },
+    "magneticFields": [
+      { "id": "c2_mag_c", "x": 260, "y": 334, "radius": 84, "swirlStrength": 0.0002, "pullStrength": 0.00007, "direction": 1, "color": "#06b6d4" }
+    ],
+    "customPins": [[186, 480, false], [334, 480, false]],
+    "collectionChannels": [
+      { "id": "c2_ch_1", "label": "แนวปะการังซ้าย", "x1": 64, "x2": 170, "y": 726, "points": 20, "color": "#06b6d4", "glow": "rgba(6,182,212,0.7)" },
+      { "id": "c2_ch_2", "label": "คลื่นมุก A", "x1": 170, "x2": 260, "y": 726, "points": 50, "color": "#38bdf8", "glow": "rgba(56,189,248,0.8)" },
+      { "id": "c2_ch_3", "label": "คลื่นมุก B", "x1": 260, "x2": 350, "y": 726, "points": 50, "color": "#2dd4bf", "glow": "rgba(45,212,191,0.8)" },
+      { "id": "c2_ch_4", "label": "แนวปะการังขวา", "x1": 350, "x2": 492, "y": 726, "points": 20, "color": "#06b6d4", "glow": "rgba(6,182,212,0.7)" }
+    ]
+  },
+  {
+    "id": 3,
+    "code": "CABINET 03",
+    "englishName": "NEON CYBER",
+    "thaiName": "นีออนไซเบอร์",
+    "subtitle": "ประตูเลเซอร์จับเวลา · เป้าหมายไซเบอร์เคลื่อนที่ · รางบูสต์นีออนคู่ · ใบพัดเร่งสปีด",
+    "accentColor": "#00f0ff",
+    "secondaryColor": "#ff2e97",
+    "soundTheme": "cyber",
+    "staticRails": [
+      { "id": "c3_r_l", "x1": 74, "y1": 374, "x2": 144, "y2": 392, "thickness": 7, "restitution": 0.65, "color": "#00f0ff" },
+      { "id": "c3_r_r", "x1": 446, "y1": 374, "x2": 376, "y2": 392, "thickness": 7, "restitution": 0.65, "color": "#ff2e97" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c3_timed_l",
+        "label": "ประตูเลเซอร์ซ้าย",
+        "kind": "timed_gate",
+        "shape": "rect",
+        "x": 196,
+        "y": 446,
+        "width": 44,
+        "height": 8,
+        "baseAngle": 0.14,
+        "movementLimit": 24,
+        "speed": 2.0,
+        "phase": 0,
+        "animationDurationMs": 3100,
+        "activationCondition": "timed_cycle",
+        "restitution": 0.7,
+        "color": "#00f0ff",
+        "glow": "rgba(0, 240, 255, 0.9)"
+      },
+      {
+        "id": "c3_timed_r",
+        "label": "ประตูเลเซอร์ขวา",
+        "kind": "timed_gate",
+        "shape": "rect",
+        "x": 324,
+        "y": 446,
+        "width": 44,
+        "height": 8,
+        "baseAngle": -0.14,
+        "movementLimit": 24,
+        "speed": 2.0,
+        "phase": 3.14,
+        "animationDurationMs": 3100,
+        "activationCondition": "timed_cycle",
+        "restitution": 0.7,
+        "color": "#ff2e97",
+        "glow": "rgba(255, 46, 151, 0.9)"
+      },
+      {
+        "id": "c3_slide_bot",
+        "label": "รางเลื่อนไซเบอร์",
+        "kind": "horizontal_slide",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 74,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 64,
+        "speed": 1.85,
+        "phase": 0.8,
+        "animationDurationMs": 3400,
+        "activationCondition": "continuous",
+        "restitution": 0.7,
+        "color": "#a855f7",
+        "glow": "rgba(168, 85, 247, 0.88)"
+      }
+    ],
+    "spinners": [
+      { "id": "c3_sp_1", "label": "ใบพัดเทอร์โบไซเบอร์", "type": "impact_activated", "x": 260, "y": 292, "radius": 24, "bladeCount": 3, "angularSpeed": 1.6, "direction": 1, "impactForce": 8.6, "color": "#00f0ff", "glow": "rgba(0,240,255,0.92)" }
+    ],
+    "popBumpers": [
+      { "id": "c3_pb_l", "label": "กันชนนีออน A", "x": 198, "y": 356, "radius": 14, "kickForce": 10.6, "points": 30, "color": "#ff2e97", "glow": "rgba(255,46,151,0.92)" },
+      { "id": "c3_pb_r", "label": "กันชนนีออน B", "x": 322, "y": 356, "radius": 14, "kickForce": 10.6, "points": 30, "color": "#00f0ff", "glow": "rgba(0,240,255,0.92)" }
+    ],
+    "slingshots": [
+      { "id": "c3_sl_l", "label": "บูสต์สลิงซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.6, "kickForce": 10.5, "points": 25, "color": "#00f0ff" },
+      { "id": "c3_sl_r", "label": "บูสต์สลิงขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.6, "kickForce": 10.5, "points": 25, "color": "#ff2e97" }
+    ],
+    "dropTargets": [
+      { "id": "c3_dt_1", "label": "โหนดไซเบอร์ 1", "x": 224, "y": 236, "width": 19, "height": 8, "angle": 0, "points": 45, "color": "#00f0ff" },
+      { "id": "c3_dt_2", "label": "โหนดไซเบอร์ 2", "x": 260, "y": 236, "width": 19, "height": 8, "angle": 0, "points": 45, "color": "#a855f7" },
+      { "id": "c3_dt_3", "label": "โหนดไซเบอร์ 3", "x": 296, "y": 236, "width": 19, "height": 8, "angle": 0, "points": 45, "color": "#ff2e97" }
+    ],
+    "standUpTargets": [],
+    "movingTargets": [
+      { "id": "c3_mt_1", "label": "โดรนเป้าหมายบน", "x": 260, "y": 124, "width": 36, "height": 10, "axis": "x", "range": 62, "speed": 2.1, "phase": 0, "points": 65, "color": "#ff2e97" },
+      { "id": "c3_mt_2", "label": "โดรนเป้าหมายกลาง", "x": 260, "y": 398, "width": 34, "height": 10, "axis": "x", "range": 48, "speed": 2.3, "phase": 1.6, "points": 70, "color": "#00f0ff" }
+    ],
+    "ramps": [
+      { "id": "c3_ramp_l", "label": "รางบูสต์ซ้าย", "x1": 94, "y1": 496, "x2": 154, "y2": 532, "boostForce": 8.4, "color": "#00f0ff" },
+      { "id": "c3_ramp_r", "label": "รางบูสต์ขวา", "x1": 426, "y1": 496, "x2": 366, "y2": 532, "boostForce": 8.4, "color": "#ff2e97" }
+    ],
+    "saucers": [
+      { "id": "c3_sc", "label": "พอร์ทัลไซเบอร์", "x": 260, "y": 356, "radius": 13, "holdMs": 360, "ejectVx": 0, "ejectVy": -8.2, "points": 85, "triggersMultiball": true, "color": "#a855f7" }
+    ],
+    "jackpotHole": { "id": "c3_jp", "label": "แกนแจ็กพอตไซเบอร์", "x": 260, "y": 462, "radius": 13, "points": 240, "color": "#00f0ff" },
+    "flippers": [
+      { "id": "c3_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#00f0ff" },
+      { "id": "c3_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#ff2e97" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 10,
+      "multiballCount": 2,
+      "jackpotDurationSec": 15,
+      "mission": { "id": "m_cyber", "title": "ยิงโดนเป้าไซเบอร์ครบ 5 ครั้ง", "targetKind": "target", "requiredHits": 5, "rewardPoints": 340 }
+    },
+    "magneticFields": [],
+    "customPins": [[184, 152, true], [336, 152, true]],
+    "collectionChannels": [
+      { "id": "c3_ch_1", "label": "ไซเบอร์ A", "x1": 64, "x2": 170, "y": 726, "points": 25, "color": "#00f0ff", "glow": "rgba(0,240,255,0.75)" },
+      { "id": "c3_ch_2", "label": "พอร์ต B", "x1": 170, "x2": 260, "y": 726, "points": 55, "color": "#a855f7", "glow": "rgba(168,85,247,0.8)" },
+      { "id": "c3_ch_3", "label": "พอร์ต C", "x1": 260, "x2": 350, "y": 726, "points": 55, "color": "#ff2e97", "glow": "rgba(255,46,151,0.8)" },
+      { "id": "c3_ch_4", "label": "ไซเบอร์ D", "x1": 350, "x2": 492, "y": 726, "points": 25, "color": "#00f0ff", "glow": "rgba(0,240,255,0.75)" }
+    ]
+  },
+  {
+    "id": 4,
+    "code": "CABINET 04",
+    "englishName": "GOLDEN TEMPLE",
+    "thaiName": "วิหารทองคำ",
+    "subtitle": "กันชนระฆังทองคำ 3 จุด · เป้าหมายโทริอิ · ใบพัดคู่ศักดิ์สิทธิ์ · หลุมแจ็กพอตวิหาร",
+    "accentColor": "#fbbf24",
+    "secondaryColor": "#f59e0b",
+    "soundTheme": "temple",
+    "staticRails": [
+      { "id": "c4_roof_l", "x1": 100, "y1": 190, "x2": 168, "y2": 146, "thickness": 7, "restitution": 0.58, "color": "#fbbf24" },
+      { "id": "c4_roof_r", "x1": 420, "y1": 190, "x2": 352, "y2": 146, "thickness": 7, "restitution": 0.58, "color": "#f59e0b" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c4_bridge",
+        "label": "สะพานทองวิหาร",
+        "kind": "moving_bridge",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 84,
+        "height": 10,
+        "baseAngle": 0,
+        "movementLimit": 58,
+        "speed": 1.35,
+        "phase": 0,
+        "animationDurationMs": 4600,
+        "activationCondition": "continuous",
+        "restitution": 0.62,
+        "color": "#fbbf24",
+        "glow": "rgba(251, 191, 36, 0.88)"
+      },
+      {
+        "id": "c4_rot_gate",
+        "label": "ประตูหมุนเสาโทริอิ",
+        "kind": "pivot",
+        "shape": "rect",
+        "x": 260,
+        "y": 122,
+        "width": 60,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 0.48,
+        "speed": 1.6,
+        "phase": 0,
+        "animationDurationMs": 3900,
+        "activationCondition": "continuous",
+        "restitution": 0.72,
+        "color": "#ef4444",
+        "glow": "rgba(239, 68, 68, 0.85)"
+      }
+    ],
+    "spinners": [
+      { "id": "c4_sp_l", "label": "ใบพัดทองซ้าย", "type": "double", "x": 196, "y": 292, "radius": 20, "bladeCount": 2, "angularSpeed": 2.3, "direction": 1, "impactForce": 7.4, "color": "#fbbf24", "glow": "rgba(251,191,36,0.88)" },
+      { "id": "c4_sp_r", "label": "ใบพัดทองขวา", "type": "double", "x": 324, "y": 292, "radius": 20, "bladeCount": 2, "angularSpeed": 2.3, "direction": -1, "impactForce": 7.4, "color": "#f59e0b", "glow": "rgba(245,158,11,0.88)" }
+    ],
+    "popBumpers": [
+      { "id": "c4_pb_t", "label": "ระฆังทองบน", "x": 260, "y": 258, "radius": 16, "kickForce": 10.6, "points": 30, "color": "#fbbf24", "glow": "rgba(251,191,36,0.94)" },
+      { "id": "c4_pb_l", "label": "ระฆังทองซ้าย", "x": 206, "y": 374, "radius": 15, "kickForce": 10.2, "points": 30, "color": "#f59e0b", "glow": "rgba(245,158,11,0.9)" },
+      { "id": "c4_pb_r", "label": "ระฆังทองขวา", "x": 314, "y": 374, "radius": 15, "kickForce": 10.2, "points": 30, "color": "#f59e0b", "glow": "rgba(245,158,11,0.9)" }
+    ],
+    "slingshots": [
+      { "id": "c4_sl_l", "label": "สลิงวิหารซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.62, "kickForce": 9.8, "points": 20, "color": "#fbbf24" },
+      { "id": "c4_sl_r", "label": "สลิงวิหารขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.62, "kickForce": 9.8, "points": 20, "color": "#fbbf24" }
+    ],
+    "dropTargets": [
+      { "id": "c4_dt_1", "label": "ป้ายวิหาร 1", "x": 224, "y": 444, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#fbbf24" },
+      { "id": "c4_dt_2", "label": "ป้ายวิหาร 2", "x": 260, "y": 444, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#ef4444" },
+      { "id": "c4_dt_3", "label": "ป้ายวิหาร 3", "x": 296, "y": 444, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#fbbf24" }
+    ],
+    "standUpTargets": [
+      { "id": "c4_st_l", "label": "เสาโทริอิซ้าย", "x": 168, "y": 344, "width": 9, "height": 24, "angle": 0, "points": 40, "color": "#ef4444" },
+      { "id": "c4_st_r", "label": "เสาโทริอิขวา", "x": 352, "y": 344, "width": 9, "height": 24, "angle": 0, "points": 40, "color": "#ef4444" }
+    ],
+    "movingTargets": [],
+    "ramps": [
+      { "id": "c4_ramp_l", "label": "บันไดทองซ้าย", "x1": 94, "y1": 494, "x2": 152, "y2": 530, "boostForce": 7.6, "color": "#fbbf24" },
+      { "id": "c4_ramp_r", "label": "บันไดทองขวา", "x1": 426, "y1": 494, "x2": 368, "y2": 530, "boostForce": 7.6, "color": "#fbbf24" }
+    ],
+    "saucers": [
+      { "id": "c4_sc", "label": "แท่นบูชาทองคำ", "x": 260, "y": 324, "radius": 14, "holdMs": 440, "ejectVx": 0, "ejectVy": -7.4, "points": 90, "triggersMultiball": true, "color": "#fbbf24" }
+    ],
+    "jackpotHole": { "id": "c4_jp", "label": "ศาลเจ้าแจ็กพอต", "x": 260, "y": 402, "radius": 13, "points": 250, "color": "#fbbf24" },
+    "flippers": [
+      { "id": "c4_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#fbbf24" },
+      { "id": "c4_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#f59e0b" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 12,
+      "multiballCount": 2,
+      "jackpotDurationSec": 16,
+      "mission": { "id": "m_temple", "title": "ชนระฆังทองคำครบ 6 ครั้ง", "targetKind": "bumper", "requiredHits": 6, "rewardPoints": 350 }
+    },
+    "magneticFields": [],
+    "customPins": [[196, 476, true], [324, 476, true]],
+    "collectionChannels": [
+      { "id": "c4_ch_1", "label": "ลานวิหารซ้าย", "x1": 64, "x2": 196, "y": 726, "points": 30, "color": "#f59e0b", "glow": "rgba(245,158,11,0.75)" },
+      { "id": "c4_ch_2", "label": "แท่นทองคำกลาง", "x1": 196, "x2": 324, "y": 726, "points": 75, "color": "#fbbf24", "glow": "rgba(251,191,36,0.9)" },
+      { "id": "c4_ch_3", "label": "ลานวิหารขวา", "x1": 324, "x2": 492, "y": 726, "points": 30, "color": "#ef4444", "glow": "rgba(239,68,68,0.75)" }
+    ]
+  },
+  {
+    "id": 5,
+    "code": "CABINET 05",
+    "englishName": "GEAR MASTER",
+    "thaiName": "จักรกลเฟืองทอง",
+    "subtitle": "เฟืองหมุนประสานสวนทาง · ประตูเลื่อนแนวตั้งคู่ · ใบพัดปรับสปีดตามจังหวะ · สปริงจักรกล",
+    "accentColor": "#eab308",
+    "secondaryColor": "#94a3b8",
+    "soundTheme": "gear",
+    "staticRails": [
+      { "id": "c5_arm_l", "x1": 74, "y1": 212, "x2": 144, "y2": 238, "thickness": 7, "restitution": 0.58, "color": "#eab308" },
+      { "id": "c5_arm_r", "x1": 446, "y1": 212, "x2": 376, "y2": 238, "thickness": 7, "restitution": 0.58, "color": "#94a3b8" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c5_vslide_l",
+        "label": "ลูกสูบแนวตั้งซ้าย",
+        "kind": "vertical_slide",
+        "shape": "rect",
+        "x": 168,
+        "y": 334,
+        "width": 10,
+        "height": 42,
+        "baseAngle": 0,
+        "movementLimit": 38,
+        "speed": 1.9,
+        "phase": 0,
+        "animationDurationMs": 3300,
+        "activationCondition": "continuous",
+        "restitution": 0.78,
+        "color": "#eab308",
+        "glow": "rgba(234, 179, 8, 0.88)"
+      },
+      {
+        "id": "c5_vslide_r",
+        "label": "ลูกสูบแนวตั้งขวา",
+        "kind": "vertical_slide",
+        "shape": "rect",
+        "x": 352,
+        "y": 334,
+        "width": 10,
+        "height": 42,
+        "baseAngle": 0,
+        "movementLimit": 38,
+        "speed": 1.9,
+        "phase": 3.14,
+        "animationDurationMs": 3300,
+        "activationCondition": "continuous",
+        "restitution": 0.78,
+        "color": "#38bdf8",
+        "glow": "rgba(56, 189, 248, 0.88)"
+      },
+      {
+        "id": "c5_hslide_bot",
+        "label": "แกนเลื่อนเกียร์ล่าง",
+        "kind": "horizontal_slide",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 68,
+        "height": 10,
+        "baseAngle": 0,
+        "movementLimit": 60,
+        "speed": 1.65,
+        "phase": 0.4,
+        "animationDurationMs": 3800,
+        "activationCondition": "continuous",
+        "restitution": 0.72,
+        "color": "#eab308",
+        "glow": "rgba(234, 179, 8, 0.85)"
+      }
+    ],
+    "spinners": [
+      { "id": "c5_gear_1", "label": "เฟืองหลักกลาง", "type": "variable_speed", "x": 260, "y": 318, "radius": 28, "bladeCount": 4, "angularSpeed": 2.4, "direction": 1, "impactForce": 8.2, "color": "#eab308", "glow": "rgba(234,179,8,0.9)" },
+      { "id": "c5_gear_2", "label": "เฟืองรองซ้าย", "type": "counter_rotating", "x": 208, "y": 374, "radius": 20, "bladeCount": 3, "angularSpeed": 3.0, "direction": -1, "impactForce": 7.6, "color": "#94a3b8", "glow": "rgba(148,163,184,0.85)" },
+      { "id": "c5_gear_3", "label": "เฟืองรองขวา", "type": "counter_rotating", "x": 312, "y": 374, "radius": 20, "bladeCount": 3, "angularSpeed": 3.0, "direction": -1, "impactForce": 7.6, "color": "#38bdf8", "glow": "rgba(56,189,248,0.85)" }
+    ],
+    "popBumpers": [
+      { "id": "c5_pb_1", "label": "นอตสปริงบน", "x": 260, "y": 244, "radius": 15, "kickForce": 10.4, "points": 25, "color": "#eab308", "glow": "rgba(234,179,8,0.9)" }
+    ],
+    "slingshots": [
+      { "id": "c5_sl_l", "label": "คานดีดซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.6, "kickForce": 10.2, "points": 20, "color": "#eab308" },
+      { "id": "c5_sl_r", "label": "คานดีดขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.6, "kickForce": 10.2, "points": 20, "color": "#38bdf8" }
+    ],
+    "dropTargets": [
+      { "id": "c5_dt_1", "label": "สวิตช์เฟือง 1", "x": 224, "y": 448, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#eab308" },
+      { "id": "c5_dt_2", "label": "สวิตช์เฟือง 2", "x": 260, "y": 448, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#38bdf8" },
+      { "id": "c5_dt_3", "label": "สวิตช์เฟือง 3", "x": 296, "y": 448, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#eab308" }
+    ],
+    "standUpTargets": [
+      { "id": "c5_st_1", "label": "แป้นกลไกซ้าย", "x": 168, "y": 146, "width": 10, "height": 22, "angle": 0.35, "points": 35, "color": "#eab308" },
+      { "id": "c5_st_2", "label": "แป้นกลไกขวา", "x": 352, "y": 146, "width": 10, "height": 22, "angle": -0.35, "points": 35, "color": "#38bdf8" }
+    ],
+    "movingTargets": [],
+    "ramps": [
+      { "id": "c5_ramp_l", "label": "รางเฟืองซ้าย", "x1": 94, "y1": 494, "x2": 152, "y2": 530, "boostForce": 8.0, "color": "#eab308" },
+      { "id": "c5_ramp_r", "label": "รางเฟืองขวา", "x1": 426, "y1": 494, "x2": 368, "y2": 530, "boostForce": 8.0, "color": "#38bdf8" }
+    ],
+    "saucers": [
+      { "id": "c5_sc", "label": "แท่นชาร์จเกียร์", "x": 260, "y": 124, "radius": 14, "holdMs": 400, "ejectVx": 3.5, "ejectVy": 4.2, "points": 80, "triggersMultiball": true, "color": "#eab308" }
+    ],
+    "jackpotHole": { "id": "c5_jp", "label": "ห้องเครื่องแจ็กพอต", "x": 260, "y": 404, "radius": 13, "points": 230, "color": "#eab308" },
+    "flippers": [
+      { "id": "c5_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#eab308" },
+      { "id": "c5_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#38bdf8" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 10,
+      "multiballCount": 2,
+      "jackpotDurationSec": 15,
+      "mission": { "id": "m_gear", "title": "ชนเป้าหมายยุบตัวครบ 3 จุด", "targetKind": "drop_target", "requiredHits": 3, "rewardPoints": 360 }
+    },
+    "magneticFields": [],
+    "customPins": [[210, 126, true], [310, 126, true]],
+    "collectionChannels": [
+      { "id": "c5_ch_1", "label": "เกียร์ 1", "x1": 64, "x2": 146, "y": 726, "points": 20, "color": "#94a3b8", "glow": "rgba(148,163,184,0.7)" },
+      { "id": "c5_ch_2", "label": "เกียร์ 2", "x1": 146, "x2": 222, "y": 726, "points": 45, "color": "#38bdf8", "glow": "rgba(56,189,248,0.75)" },
+      { "id": "c5_ch_3", "label": "แกนทอง", "x1": 222, "x2": 298, "y": 726, "points": 85, "color": "#eab308", "glow": "rgba(234,179,8,0.9)" },
+      { "id": "c5_ch_4", "label": "เกียร์ 4", "x1": 298, "x2": 374, "y": 726, "points": 45, "color": "#38bdf8", "glow": "rgba(56,189,248,0.75)" },
+      { "id": "c5_ch_5", "label": "เกียร์ 5", "x1": 374, "x2": 492, "y": 726, "points": 20, "color": "#94a3b8", "glow": "rgba(148,163,184,0.7)" }
+    ]
+  },
+  {
+    "id": 6,
+    "code": "CABINET 06",
+    "englishName": "PHOENIX FIRE",
+    "thaiName": "เพลิงฟีนิกซ์",
+    "subtitle": "สลิงช็อตแรงดีดเพลิง · ประตูไฟเปิดเมื่อชน · รางปีกฟีนิกซ์คู่ · กันชนลาวาระเบิด",
+    "accentColor": "#ef4444",
+    "secondaryColor": "#f97316",
+    "soundTheme": "phoenix",
+    "staticRails": [
+      { "id": "c6_wing_l", "x1": 80, "y1": 456, "x2": 154, "y2": 492, "thickness": 7, "restitution": 0.72, "color": "#ef4444" },
+      { "id": "c6_wing_r", "x1": 440, "y1": 456, "x2": 366, "y2": 492, "thickness": 7, "restitution": 0.72, "color": "#f97316" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c6_impact_l",
+        "label": "ประตูเพลิงซ้าย",
+        "kind": "impact_gate",
+        "shape": "rect",
+        "x": 196,
+        "y": 446,
+        "width": 44,
+        "height": 9,
+        "baseAngle": 0.24,
+        "movementLimit": 26,
+        "speed": 2.4,
+        "phase": 0,
+        "animationDurationMs": 2600,
+        "activationCondition": "on_hit",
+        "restitution": 0.9,
+        "kickImpulse": 8.8,
+        "color": "#ef4444",
+        "glow": "rgba(239, 68, 68, 0.92)"
+      },
+      {
+        "id": "c6_impact_r",
+        "label": "ประตูเพลิงขวา",
+        "kind": "impact_gate",
+        "shape": "rect",
+        "x": 324,
+        "y": 446,
+        "width": 44,
+        "height": 9,
+        "baseAngle": -0.24,
+        "movementLimit": 26,
+        "speed": 2.4,
+        "phase": 0,
+        "animationDurationMs": 2600,
+        "activationCondition": "on_hit",
+        "restitution": 0.9,
+        "kickImpulse": 8.8,
+        "color": "#f97316",
+        "glow": "rgba(249, 115, 22, 0.92)"
+      }
+    ],
+    "spinners": [
+      { "id": "c6_sp_c", "label": "ใบพัดเพลิงฟีนิกซ์", "type": "impact_activated", "x": 260, "y": 334, "radius": 25, "bladeCount": 3, "angularSpeed": 1.8, "direction": 1, "impactForce": 9.0, "color": "#ef4444", "glow": "rgba(239,68,68,0.92)" }
+    ],
+    "popBumpers": [
+      { "id": "c6_pb_1", "label": "ลูกไฟซ้าย", "x": 198, "y": 274, "radius": 15, "kickForce": 11.0, "points": 30, "color": "#ef4444", "glow": "rgba(239,68,68,0.94)" },
+      { "id": "c6_pb_2", "label": "ลูกไฟขวา", "x": 322, "y": 274, "radius": 15, "kickForce": 11.0, "points": 30, "color": "#f97316", "glow": "rgba(249,115,22,0.94)" },
+      { "id": "c6_pb_3", "label": "แกนเพลิงล่าง", "x": 260, "y": 608, "radius": 16, "kickForce": 11.2, "points": 35, "color": "#fbbf24", "glow": "rgba(251,191,36,0.95)" }
+    ],
+    "slingshots": [
+      { "id": "c6_sl_l", "label": "สลิงปีกเพลิงซ้าย", "x": 96, "y": 602, "width": 46, "height": 9, "angle": 0.62, "kickForce": 11.2, "points": 25, "color": "#ef4444" },
+      { "id": "c6_sl_r", "label": "สลิงปีกเพลิงขวา", "x": 424, "y": 602, "width": 46, "height": 9, "angle": -0.62, "kickForce": 11.2, "points": 25, "color": "#f97316" }
+    ],
+    "dropTargets": [
+      { "id": "c6_dt_1", "label": "ขนฟีนิกซ์ 1", "x": 224, "y": 234, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#ef4444" },
+      { "id": "c6_dt_2", "label": "ขนฟีนิกซ์ 2", "x": 260, "y": 234, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#f97316" },
+      { "id": "c6_dt_3", "label": "ขนฟีนิกซ์ 3", "x": 296, "y": 234, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#fbbf24" }
+    ],
+    "standUpTargets": [],
+    "movingTargets": [
+      { "id": "c6_mt", "label": "ประกายฟีนิกซ์", "x": 260, "y": 124, "width": 34, "height": 10, "axis": "x", "range": 58, "speed": 2.0, "phase": 0, "points": 65, "color": "#fbbf24" }
+    ],
+    "ramps": [
+      { "id": "c6_ramp_l", "label": "รางเหินเพลิงซ้าย", "x1": 90, "y1": 212, "x2": 154, "y2": 240, "boostForce": 8.6, "color": "#ef4444" },
+      { "id": "c6_ramp_r", "label": "รางเหินเพลิงขวา", "x1": 430, "y1": 212, "x2": 366, "y2": 240, "boostForce": 8.6, "color": "#f97316" }
+    ],
+    "saucers": [
+      { "id": "c6_sc", "label": "รังเพลิงอมตะ", "x": 260, "y": 398, "radius": 14, "holdMs": 390, "ejectVx": 0, "ejectVy": -8.4, "points": 90, "triggersMultiball": true, "color": "#fbbf24" }
+    ],
+    "jackpotHole": { "id": "c6_jp", "label": "หัวใจฟีนิกซ์", "x": 260, "y": 462, "radius": 13, "points": 250, "color": "#ef4444" },
+    "flippers": [
+      { "id": "c6_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#ef4444" },
+      { "id": "c6_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#f97316" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 12,
+      "multiballCount": 2,
+      "jackpotDurationSec": 16,
+      "mission": { "id": "m_phoenix", "title": "ชนลูกไฟกันชนครบ 6 ครั้ง", "targetKind": "bumper", "requiredHits": 6, "rewardPoints": 360 }
+    },
+    "magneticFields": [],
+    "customPins": [[186, 386, true], [334, 386, true]],
+    "collectionChannels": [
+      { "id": "c6_ch_1", "label": "ปีกซ้าย", "x1": 64, "x2": 196, "y": 726, "points": 30, "color": "#ef4444", "glow": "rgba(239,68,68,0.75)" },
+      { "id": "c6_ch_2", "label": "เพลิงอมตะ", "x1": 196, "x2": 324, "y": 726, "points": 75, "color": "#fbbf24", "glow": "rgba(251,191,36,0.9)" },
+      { "id": "c6_ch_3", "label": "ปีกขวา", "x1": 324, "x2": 492, "y": 726, "points": 30, "color": "#f97316", "glow": "rgba(249,115,22,0.75)" }
+    ]
+  },
+  {
+    "id": 7,
+    "code": "CABINET 07",
+    "englishName": "ICE CRYSTAL",
+    "thaiName": "ผลึกน้ำแข็ง",
+    "subtitle": "รางน้ำแข็งความเร็วสูง · ปริซึมสะท้อนแสง · สะพานน้ำแข็งเลื่อน · เป้าหมายคริสตัลเคลื่อนที่",
+    "accentColor": "#38bdf8",
+    "secondaryColor": "#e0f2fe",
+    "soundTheme": "ice",
+    "staticRails": [
+      { "id": "c7_ice_l1", "x1": 82, "y1": 212, "x2": 150, "y2": 238, "thickness": 7, "restitution": 0.68, "color": "#38bdf8" },
+      { "id": "c7_ice_r1", "x1": 438, "y1": 212, "x2": 370, "y2": 238, "thickness": 7, "restitution": 0.68, "color": "#e0f2fe" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c7_bridge_top",
+        "label": "สะพานน้ำแข็งบน",
+        "kind": "moving_bridge",
+        "shape": "rect",
+        "x": 260,
+        "y": 124,
+        "width": 78,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 64,
+        "speed": 1.4,
+        "phase": 0,
+        "animationDurationMs": 4500,
+        "activationCondition": "continuous",
+        "restitution": 0.64,
+        "color": "#38bdf8",
+        "glow": "rgba(56, 189, 248, 0.88)"
+      },
+      {
+        "id": "c7_bridge_low",
+        "label": "สะพานผลึกล่าง",
+        "kind": "moving_bridge",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 82,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 68,
+        "speed": 1.55,
+        "phase": 1.8,
+        "animationDurationMs": 4050,
+        "activationCondition": "continuous",
+        "restitution": 0.66,
+        "color": "#bae6fd",
+        "glow": "rgba(186, 230, 253, 0.88)"
+      }
+    ],
+    "spinners": [
+      { "id": "c7_sp_c", "label": "เกล็ดหิมะหมุน", "type": "single", "x": 260, "y": 334, "radius": 25, "bladeCount": 4, "angularSpeed": 2.0, "direction": -1, "impactForce": 7.6, "color": "#bae6fd", "glow": "rgba(186,230,253,0.9)" }
+    ],
+    "popBumpers": [
+      { "id": "c7_pb_1", "label": "เพชรน้ำแข็งซ้าย", "x": 196, "y": 284, "radius": 14, "kickForce": 10.2, "points": 28, "color": "#38bdf8", "glow": "rgba(56,189,248,0.92)" },
+      { "id": "c7_pb_2", "label": "เพชรน้ำแข็งขวา", "x": 324, "y": 284, "radius": 14, "kickForce": 10.2, "points": 28, "color": "#e0f2fe", "glow": "rgba(224,242,254,0.92)" }
+    ],
+    "slingshots": [
+      { "id": "c7_sl_l", "label": "ผลึกสะท้อนซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.6, "kickForce": 10.0, "points": 22, "color": "#38bdf8" },
+      { "id": "c7_sl_r", "label": "ผลึกสะท้อนขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.6, "kickForce": 10.0, "points": 22, "color": "#bae6fd" }
+    ],
+    "dropTargets": [
+      { "id": "c7_dt_1", "label": "แท่งน้ำแข็ง 1", "x": 224, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 42, "color": "#38bdf8" },
+      { "id": "c7_dt_2", "label": "แท่งน้ำแข็ง 2", "x": 260, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 42, "color": "#e0f2fe" },
+      { "id": "c7_dt_3", "label": "แท่งน้ำแข็ง 3", "x": 296, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 42, "color": "#38bdf8" }
+    ],
+    "standUpTargets": [
+      { "id": "c7_st_l", "label": "ปริซึมซ้าย", "x": 172, "y": 374, "width": 9, "height": 22, "angle": 0.18, "points": 40, "color": "#bae6fd" },
+      { "id": "c7_st_r", "label": "ปริซึมขวา", "x": 348, "y": 374, "width": 9, "height": 22, "angle": -0.18, "points": 40, "color": "#38bdf8" }
+    ],
+    "movingTargets": [
+      { "id": "c7_mt_c", "label": "ผลึกหิมะลอย", "x": 260, "y": 244, "width": 32, "height": 10, "axis": "x", "range": 52, "speed": 1.65, "phase": 0.6, "points": 60, "color": "#e0f2fe" }
+    ],
+    "ramps": [
+      { "id": "c7_ramp_l", "label": "รางสเก็ตน้ำแข็งซ้าย", "x1": 90, "y1": 492, "x2": 154, "y2": 532, "boostForce": 9.0, "color": "#38bdf8" },
+      { "id": "c7_ramp_r", "label": "รางสเก็ตน้ำแข็งขวา", "x1": 430, "y1": 492, "x2": 366, "y2": 532, "boostForce": 9.0, "color": "#bae6fd" }
+    ],
+    "saucers": [
+      { "id": "c7_sc", "label": "บ่อผลึกเยือกแข็ง", "x": 260, "y": 398, "radius": 14, "holdMs": 420, "ejectVx": 3.8, "ejectVy": -7.2, "points": 85, "triggersMultiball": true, "color": "#38bdf8" }
+    ],
+    "jackpotHole": { "id": "c7_jp", "label": "ยอดปราสาทน้ำแข็ง", "x": 260, "y": 476, "radius": 13, "points": 240, "color": "#e0f2fe" },
+    "flippers": [
+      { "id": "c7_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#38bdf8" },
+      { "id": "c7_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#bae6fd" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 12,
+      "multiballCount": 2,
+      "jackpotDurationSec": 15,
+      "mission": { "id": "m_ice", "title": "ยิงโดนเป้าคริสตัลครบ 5 ครั้ง", "targetKind": "target", "requiredHits": 5, "rewardPoints": 340 }
+    },
+    "magneticFields": [
+      { "id": "c7_mag", "x": 260, "y": 334, "radius": 72, "swirlStrength": 0.00018, "pullStrength": 0.00005, "direction": -1, "color": "#38bdf8" }
+    ],
+    "customPins": [[186, 152, true], [334, 152, true]],
+    "collectionChannels": [
+      { "id": "c7_ch_1", "label": "ธารน้ำแข็งซ้าย", "x1": 64, "x2": 170, "y": 726, "points": 25, "color": "#38bdf8", "glow": "rgba(56,189,248,0.75)" },
+      { "id": "c7_ch_2", "label": "ปริซึมซ้าย", "x1": 170, "x2": 260, "y": 726, "points": 55, "color": "#bae6fd", "glow": "rgba(186,230,253,0.85)" },
+      { "id": "c7_ch_3", "label": "ปริซึมขวา", "x1": 260, "x2": 350, "y": 726, "points": 55, "color": "#38bdf8", "glow": "rgba(56,189,248,0.85)" },
+      { "id": "c7_ch_4", "label": "ธารน้ำแข็งขวา", "x1": 350, "x2": 492, "y": 726, "points": 25, "color": "#bae6fd", "glow": "rgba(186,230,253,0.75)" }
+    ]
+  },
+  {
+    "id": 8,
+    "code": "CABINET 08",
+    "englishName": "MULTIBALL STORM",
+    "thaiName": "พายุลูกเหล็ก",
+    "subtitle": "หลุมปลดปล่อยมัลติบอล 3 ลูก · ใบพัดพายุสายฟ้าคู่ · ประตูพายุสไลด์ไว · บอลเซฟยาวพิเศษ",
+    "accentColor": "#a855f7",
+    "secondaryColor": "#22d3ee",
+    "soundTheme": "storm",
+    "staticRails": [
+      { "id": "c8_st_l", "x1": 74, "y1": 456, "x2": 152, "y2": 490, "thickness": 7, "restitution": 0.65, "color": "#a855f7" },
+      { "id": "c8_st_r", "x1": 446, "y1": 456, "x2": 368, "y2": 490, "thickness": 7, "restitution": 0.65, "color": "#22d3ee" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c8_storm_bar",
+        "label": "แถบพายุสไลด์ไว",
+        "kind": "horizontal_slide",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 72,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 70,
+        "speed": 2.2,
+        "phase": 0,
+        "animationDurationMs": 2850,
+        "activationCondition": "continuous",
+        "restitution": 0.78,
+        "color": "#22d3ee",
+        "glow": "rgba(34, 211, 238, 0.9)"
+      },
+      {
+        "id": "c8_storm_gate",
+        "label": "ประตูสายฟ้าจับเวลา",
+        "kind": "timed_gate",
+        "shape": "rect",
+        "x": 260,
+        "y": 124,
+        "width": 62,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 38,
+        "speed": 2.1,
+        "phase": 0,
+        "animationDurationMs": 3000,
+        "activationCondition": "timed_cycle",
+        "restitution": 0.72,
+        "color": "#a855f7",
+        "glow": "rgba(168, 85, 247, 0.9)"
+      }
+    ],
+    "spinners": [
+      { "id": "c8_sp_l", "label": "ใบพัดพายุซ้าย", "type": "impact_activated", "x": 204, "y": 324, "radius": 23, "bladeCount": 3, "angularSpeed": 2.2, "direction": 1, "impactForce": 8.6, "color": "#a855f7", "glow": "rgba(168,85,247,0.92)" },
+      { "id": "c8_sp_r", "label": "ใบพัดพายุขวา", "type": "impact_activated", "x": 316, "y": 324, "radius": 23, "bladeCount": 3, "angularSpeed": 2.2, "direction": -1, "impactForce": 8.6, "color": "#22d3ee", "glow": "rgba(34,211,238,0.92)" }
+    ],
+    "popBumpers": [
+      { "id": "c8_pb_c", "label": "ศูนย์กลางพายุ", "x": 260, "y": 262, "radius": 16, "kickForce": 10.8, "points": 30, "color": "#fbbf24", "glow": "rgba(251,191,36,0.94)" }
+    ],
+    "slingshots": [
+      { "id": "c8_sl_l", "label": "สลิงสายฟ้าซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.62, "kickForce": 10.6, "points": 22, "color": "#a855f7" },
+      { "id": "c8_sl_r", "label": "สลิงสายฟ้าขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.62, "kickForce": 10.6, "points": 22, "color": "#22d3ee" }
+    ],
+    "dropTargets": [
+      { "id": "c8_dt_1", "label": "ล็อกพายุ 1", "x": 224, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#a855f7" },
+      { "id": "c8_dt_2", "label": "ล็อกพายุ 2", "x": 260, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#22d3ee" },
+      { "id": "c8_dt_3", "label": "ล็อกพายุ 3", "x": 296, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#fbbf24" }
+    ],
+    "standUpTargets": [],
+    "movingTargets": [],
+    "ramps": [
+      { "id": "c8_ramp_l", "label": "รางพายุซ้าย", "x1": 90, "y1": 212, "x2": 154, "y2": 238, "boostForce": 8.4, "color": "#a855f7" },
+      { "id": "c8_ramp_r", "label": "รางพายุขวา", "x1": 430, "y1": 212, "x2": 366, "y2": 238, "boostForce": 8.4, "color": "#22d3ee" }
+    ],
+    "saucers": [
+      { "id": "c8_sc_l", "label": "เครื่องยิงมัลติบอลซ้าย", "x": 196, "y": 392, "radius": 14, "holdMs": 360, "ejectVx": 4.8, "ejectVy": -7.4, "points": 85, "triggersMultiball": true, "color": "#a855f7" },
+      { "id": "c8_sc_r", "label": "เครื่องยิงมัลติบอลขวา", "x": 324, "y": 392, "radius": 14, "holdMs": 360, "ejectVx": -4.8, "ejectVy": -7.4, "points": 85, "triggersMultiball": true, "color": "#22d3ee" }
+    ],
+    "jackpotHole": { "id": "c8_jp", "label": "ตาพายุแจ็กพอต", "x": 260, "y": 392, "radius": 13, "points": 240, "color": "#fbbf24" },
+    "flippers": [
+      { "id": "c8_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#a855f7" },
+      { "id": "c8_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#22d3ee" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 15,
+      "multiballCount": 3,
+      "jackpotDurationSec": 16,
+      "mission": { "id": "m_storm", "title": "ปลดล็อกหลุมมัลติบอล 2 ครั้ง", "targetKind": "saucer", "requiredHits": 2, "rewardPoints": 380 }
+    },
+    "magneticFields": [
+      { "id": "c8_mag_l", "x": 204, "y": 324, "radius": 62, "swirlStrength": 0.00022, "pullStrength": 0.00006, "direction": 1, "color": "#a855f7" },
+      { "id": "c8_mag_r", "x": 316, "y": 324, "radius": 62, "swirlStrength": 0.00022, "pullStrength": 0.00006, "direction": -1, "color": "#22d3ee" }
+    ],
+    "customPins": [[188, 148, true], [332, 148, true]],
+    "collectionChannels": [
+      { "id": "c8_ch_1", "label": "สายฟ้าซ้าย", "x1": 64, "x2": 196, "y": 726, "points": 30, "color": "#a855f7", "glow": "rgba(168,85,247,0.75)" },
+      { "id": "c8_ch_2", "label": "พายุกลาง", "x1": 196, "x2": 324, "y": 726, "points": 75, "color": "#22d3ee", "glow": "rgba(34,211,238,0.88)" },
+      { "id": "c8_ch_3", "label": "สายฟ้าขวา", "x1": 324, "x2": 492, "y": 726, "points": 30, "color": "#fbbf24", "glow": "rgba(251,191,36,0.75)" }
+    ]
+  },
+  {
+    "id": 9,
+    "code": "CABINET 09",
+    "englishName": "SAKURA DREAM",
+    "thaiName": "ฝันซากุระ",
+    "subtitle": "ประตูกลีบซากุระหมุนนุ่มนวล · รางโค้งกลีบดอกไม้ · เป้ายุบตัวซากุระ · หลุมบุปผาคู่",
+    "accentColor": "#f472b6",
+    "secondaryColor": "#fbcfe8",
+    "soundTheme": "sakura",
+    "staticRails": [
+      { "id": "c9_pet_l", "x1": 94, "y1": 188, "x2": 162, "y2": 144, "thickness": 7, "restitution": 0.56, "color": "#f472b6" },
+      { "id": "c9_pet_r", "x1": 426, "y1": 188, "x2": 358, "y2": 144, "thickness": 7, "restitution": 0.56, "color": "#fbcfe8" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c9_rot_l",
+        "label": "ประตูกลีบซ้าย",
+        "kind": "pivot",
+        "shape": "rect",
+        "x": 196,
+        "y": 448,
+        "width": 46,
+        "height": 8,
+        "baseAngle": 0.15,
+        "movementLimit": 0.52,
+        "speed": 1.4,
+        "phase": 0,
+        "animationDurationMs": 4500,
+        "activationCondition": "continuous",
+        "restitution": 0.68,
+        "color": "#f472b6",
+        "glow": "rgba(244, 114, 182, 0.85)"
+      },
+      {
+        "id": "c9_rot_r",
+        "label": "ประตูกลีบขวา",
+        "kind": "pivot",
+        "shape": "rect",
+        "x": 324,
+        "y": 448,
+        "width": 46,
+        "height": 8,
+        "baseAngle": -0.15,
+        "movementLimit": 0.52,
+        "speed": -1.4,
+        "phase": 1.5,
+        "animationDurationMs": 4500,
+        "activationCondition": "continuous",
+        "restitution": 0.68,
+        "color": "#fbcfe8",
+        "glow": "rgba(251, 207, 232, 0.85)"
+      },
+      {
+        "id": "c9_divider",
+        "label": "แผงแบ่งกลีบล่าง",
+        "kind": "moving_divider",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 66,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 58,
+        "speed": 1.3,
+        "phase": 0,
+        "animationDurationMs": 4800,
+        "activationCondition": "continuous",
+        "restitution": 0.66,
+        "color": "#f472b6",
+        "glow": "rgba(244, 114, 182, 0.85)"
+      }
+    ],
+    "spinners": [
+      { "id": "c9_sp_c", "label": "ใบพัดบุปผาซากุระ", "type": "triple", "x": 260, "y": 326, "radius": 26, "bladeCount": 3, "angularSpeed": 1.9, "direction": 1, "impactForce": 7.4, "color": "#f472b6", "glow": "rgba(244,114,182,0.9)" }
+    ],
+    "popBumpers": [
+      { "id": "c9_pb_1", "label": "ดอกซากุระซ้าย", "x": 198, "y": 274, "radius": 15, "kickForce": 9.8, "points": 28, "color": "#f472b6", "glow": "rgba(244,114,182,0.9)" },
+      { "id": "c9_pb_2", "label": "ดอกซากุระขวา", "x": 322, "y": 274, "radius": 15, "kickForce": 9.8, "points": 28, "color": "#fbcfe8", "glow": "rgba(251,207,232,0.9)" }
+    ],
+    "slingshots": [
+      { "id": "c9_sl_l", "label": "สลิงซากุระซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.6, "kickForce": 9.8, "points": 20, "color": "#f472b6" },
+      { "id": "c9_sl_r", "label": "สลิงซากุระขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.6, "kickForce": 9.8, "points": 20, "color": "#fbcfe8" }
+    ],
+    "dropTargets": [
+      { "id": "c9_dt_1", "label": "กลีบฝัน 1", "x": 224, "y": 236, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#f472b6" },
+      { "id": "c9_dt_2", "label": "กลีบฝัน 2", "x": 260, "y": 236, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#fbcfe8" },
+      { "id": "c9_dt_3", "label": "กลีบฝัน 3", "x": 296, "y": 236, "width": 20, "height": 8, "angle": 0, "points": 45, "color": "#fbbf24" }
+    ],
+    "standUpTargets": [],
+    "movingTargets": [
+      { "id": "c9_mt", "label": "ผีเสื้อซากุระ", "x": 260, "y": 124, "width": 34, "height": 10, "axis": "x", "range": 56, "speed": 1.5, "phase": 0.4, "points": 60, "color": "#fbcfe8" }
+    ],
+    "ramps": [
+      { "id": "c9_ramp_l", "label": "รางกลีบซ้าย", "x1": 94, "y1": 494, "x2": 152, "y2": 530, "boostForce": 7.8, "color": "#f472b6" },
+      { "id": "c9_ramp_r", "label": "รางกลีบขวา", "x1": 426, "y1": 494, "x2": 368, "y2": 530, "boostForce": 7.8, "color": "#fbcfe8" }
+    ],
+    "saucers": [
+      { "id": "c9_sc_l", "label": "หลุมบุปผาซ้าย", "x": 198, "y": 384, "radius": 14, "holdMs": 420, "ejectVx": 4.4, "ejectVy": -6.8, "points": 80, "triggersMultiball": true, "color": "#f472b6" },
+      { "id": "c9_sc_r", "label": "หลุมบุปผาขวา", "x": 322, "y": 384, "radius": 14, "holdMs": 420, "ejectVx": -4.4, "ejectVy": -6.8, "points": 80, "triggersMultiball": false, "color": "#fbcfe8" }
+    ],
+    "jackpotHole": { "id": "c9_jp", "label": "สวนซากุระแจ็กพอต", "x": 260, "y": 402, "radius": 13, "points": 240, "color": "#fbbf24" },
+    "flippers": [
+      { "id": "c9_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#f472b6" },
+      { "id": "c9_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#fbcfe8" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 12,
+      "multiballCount": 2,
+      "jackpotDurationSec": 15,
+      "mission": { "id": "m_sakura", "title": "เก็บกลีบซากุระยุบตัวครบ 3 จุด", "targetKind": "drop_target", "requiredHits": 3, "rewardPoints": 350 }
+    },
+    "magneticFields": [],
+    "customPins": [[212, 474, true], [308, 474, true]],
+    "collectionChannels": [
+      { "id": "c9_ch_1", "label": "สวนซ้าย", "x1": 64, "x2": 170, "y": 726, "points": 25, "color": "#f472b6", "glow": "rgba(244,114,182,0.75)" },
+      { "id": "c9_ch_2", "label": "ซากุระ A", "x1": 170, "x2": 260, "y": 726, "points": 55, "color": "#fbcfe8", "glow": "rgba(251,207,232,0.85)" },
+      { "id": "c9_ch_3", "label": "ซากุระ B", "x1": 260, "x2": 350, "y": 726, "points": 55, "color": "#fbbf24", "glow": "rgba(251,191,36,0.85)" },
+      { "id": "c9_ch_4", "label": "สวนขวา", "x1": 350, "x2": 492, "y": 726, "points": 25, "color": "#f472b6", "glow": "rgba(244,114,182,0.75)" }
+    ]
+  },
+  {
+    "id": 10,
+    "code": "CABINET 10",
+    "englishName": "EMPEROR JACKPOT",
+    "thaiName": "จักรพรรดิแจ็กพอต",
+    "subtitle": "ครบทุกกลไกระดับจักรพรรดิ · ใบพัดสวนทางคู่ · ประตูจับเวลา · เป้ายุบตัว · หลุมมัลติบอล · แจ็กพอตสูงสุด",
+    "accentColor": "#fbbf24",
+    "secondaryColor": "#ff2e97",
+    "soundTheme": "emperor",
+    "staticRails": [
+      { "id": "c10_crown_l", "x1": 94, "y1": 186, "x2": 162, "y2": 140, "thickness": 7, "restitution": 0.62, "color": "#fbbf24" },
+      { "id": "c10_crown_r", "x1": 426, "y1": 186, "x2": 358, "y2": 140, "thickness": 7, "restitution": 0.62, "color": "#ff2e97" }
+    ],
+    "mechanisms": [
+      {
+        "id": "c10_timed_top",
+        "label": "ประตูจักรพรรดิบน",
+        "kind": "timed_gate",
+        "shape": "rect",
+        "x": 260,
+        "y": 122,
+        "width": 66,
+        "height": 9,
+        "baseAngle": 0,
+        "movementLimit": 42,
+        "speed": 1.85,
+        "phase": 0,
+        "animationDurationMs": 3400,
+        "activationCondition": "timed_cycle",
+        "restitution": 0.72,
+        "color": "#fbbf24",
+        "glow": "rgba(251, 191, 36, 0.92)"
+      },
+      {
+        "id": "c10_slide_low",
+        "label": "รางเลื่อนราชวัง",
+        "kind": "horizontal_slide",
+        "shape": "rect",
+        "x": 260,
+        "y": 608,
+        "width": 74,
+        "height": 10,
+        "baseAngle": 0,
+        "movementLimit": 64,
+        "speed": 1.75,
+        "phase": 0.5,
+        "animationDurationMs": 3600,
+        "activationCondition": "continuous",
+        "restitution": 0.75,
+        "color": "#ff2e97",
+        "glow": "rgba(255, 46, 151, 0.9)"
+      }
+    ],
+    "spinners": [
+      { "id": "c10_sp_l", "label": "ใบพัดราชันย์ซ้าย", "type": "counter_rotating", "x": 204, "y": 318, "radius": 22, "bladeCount": 3, "angularSpeed": 2.6, "direction": 1, "impactForce": 8.4, "color": "#fbbf24", "glow": "rgba(251,191,36,0.92)" },
+      { "id": "c10_sp_r", "label": "ใบพัดราชันย์ขวา", "type": "counter_rotating", "x": 316, "y": 318, "radius": 22, "bladeCount": 3, "angularSpeed": 2.6, "direction": -1, "impactForce": 8.4, "color": "#ff2e97", "glow": "rgba(255,46,151,0.92)" }
+    ],
+    "popBumpers": [
+      { "id": "c10_pb_top", "label": "มงกุฎกันชนบน", "x": 260, "y": 260, "radius": 16, "kickForce": 11.0, "points": 35, "color": "#fbbf24", "glow": "rgba(251,191,36,0.95)" },
+      { "id": "c10_pb_l", "label": "กันชนเพชรซ้าย", "x": 196, "y": 388, "radius": 14, "kickForce": 10.6, "points": 35, "color": "#00f0ff", "glow": "rgba(0,240,255,0.92)" },
+      { "id": "c10_pb_r", "label": "กันชนเพชรขวา", "x": 324, "y": 388, "radius": 14, "kickForce": 10.6, "points": 35, "color": "#ff2e97", "glow": "rgba(255,46,151,0.92)" }
+    ],
+    "slingshots": [
+      { "id": "c10_sl_l", "label": "สลิงจักรพรรดิซ้าย", "x": 96, "y": 604, "width": 44, "height": 9, "angle": 0.62, "kickForce": 10.8, "points": 25, "color": "#fbbf24" },
+      { "id": "c10_sl_r", "label": "สลิงจักรพรรดิขวา", "x": 424, "y": 604, "width": 44, "height": 9, "angle": -0.62, "kickForce": 10.8, "points": 25, "color": "#ff2e97" }
+    ],
+    "dropTargets": [
+      { "id": "c10_dt_1", "label": "ตราราชันย์ 1", "x": 224, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 50, "color": "#fbbf24" },
+      { "id": "c10_dt_2", "label": "ตราราชันย์ 2", "x": 260, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 50, "color": "#ff2e97" },
+      { "id": "c10_dt_3", "label": "ตราราชันย์ 3", "x": 296, "y": 446, "width": 20, "height": 8, "angle": 0, "points": 50, "color": "#00f0ff" }
+    ],
+    "standUpTargets": [
+      { "id": "c10_st_l", "label": "ป้ายทองซ้าย", "x": 168, "y": 246, "width": 9, "height": 22, "angle": 0.2, "points": 45, "color": "#fbbf24" },
+      { "id": "c10_st_r", "label": "ป้ายทองขวา", "x": 352, "y": 246, "width": 9, "height": 22, "angle": -0.2, "points": 45, "color": "#ff2e97" }
+    ],
+    "movingTargets": [
+      { "id": "c10_mt", "label": "ดาวจักรพรรดิ", "x": 260, "y": 476, "width": 34, "height": 9, "axis": "x", "range": 50, "speed": 2.0, "phase": 0, "points": 75, "color": "#fbbf24" }
+    ],
+    "ramps": [
+      { "id": "c10_ramp_l", "label": "รางราชันย์ซ้าย", "x1": 94, "y1": 494, "x2": 152, "y2": 530, "boostForce": 8.6, "color": "#fbbf24" },
+      { "id": "c10_ramp_r", "label": "รางราชันย์ขวา", "x1": 426, "y1": 494, "x2": 368, "y2": 530, "boostForce": 8.6, "color": "#ff2e97" }
+    ],
+    "saucers": [
+      { "id": "c10_sc", "label": "แท่นมัลติบอลราชันย์", "x": 260, "y": 334, "radius": 14, "holdMs": 380, "ejectVx": 0, "ejectVy": -8.2, "points": 100, "triggersMultiball": true, "color": "#00f0ff" }
+    ],
+    "jackpotHole": { "id": "c10_jp", "label": "บัลลังก์แจ็กพอต", "x": 260, "y": 392, "radius": 14, "points": 300, "color": "#fbbf24" },
+    "flippers": [
+      { "id": "c10_fl_l", "side": "left", "x": 152, "y": 670, "length": 68, "thickness": 10, "restAngle": 0.34, "activeAngle": -0.52, "color": "#fbbf24" },
+      { "id": "c10_fl_r", "side": "right", "x": 368, "y": 670, "length": 68, "thickness": 10, "restAngle": -0.34, "activeAngle": 0.52, "color": "#ff2e97" }
+    ],
+    "bonusConfig": {
+      "ballSaveDurationSec": 14,
+      "multiballCount": 3,
+      "jackpotDurationSec": 18,
+      "mission": { "id": "m_emperor", "title": "พิชิตบัลลังก์แจ็กพอต 2 ครั้ง", "targetKind": "jackpot", "requiredHits": 2, "rewardPoints": 500 }
+    },
+    "magneticFields": [
+      { "id": "c10_mag", "x": 260, "y": 260, "radius": 78, "swirlStrength": 0.0002, "pullStrength": 0.00007, "direction": 1, "color": "#fbbf24" }
+    ],
+    "customPins": [[210, 146, true], [310, 146, true]],
+    "collectionChannels": [
+      { "id": "c10_ch_1", "label": "จักรพรรดิ 1", "x1": 64, "x2": 146, "y": 726, "points": 30, "color": "#00f0ff", "glow": "rgba(0,240,255,0.75)" },
+      { "id": "c10_ch_2", "label": "ราชวัง 2", "x1": 146, "x2": 222, "y": 726, "points": 60, "color": "#c084fc", "glow": "rgba(192,132,252,0.82)" },
+      { "id": "c10_ch_3", "label": "แจ็กพอต", "x1": 222, "x2": 298, "y": 726, "points": 110, "color": "#fbbf24", "glow": "rgba(251,191,36,0.95)" },
+      { "id": "c10_ch_4", "label": "ราชวัง 4", "x1": 298, "x2": 374, "y": 726, "points": 60, "color": "#ff2e97", "glow": "rgba(255,46,151,0.82)" },
+      { "id": "c10_ch_5", "label": "จักรพรรดิ 5", "x1": 374, "x2": 492, "y": 726, "points": 30, "color": "#00f0ff", "glow": "rgba(0,240,255,0.75)" }
+    ]
+  }
+]

@@ -1,6 +1,6 @@
 import { Volume2, VolumeX } from 'lucide-react';
 import { WORLD_METADATA, WORLD_ORDER } from '../game/EnvironmentRenderer';
-import type { AudioSettings, EnvironmentWorldId, GoddessCharacter } from '../types/game';
+import type { AudioSettings, EnvironmentWorldId, GoddessCharacter, QualityPreset } from '../types/game';
 
 interface SettingsScreenProps {
   settings: AudioSettings;
@@ -216,6 +216,40 @@ export function SettingsScreen({
                   {WORLD_METADATA[wid].name}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="border-t border-white/10 pt-4">
+            <div className="text-sm font-medium text-zinc-200">
+              คุณภาพกราฟิกและเฟรมเรต (Auto Quality)
+            </div>
+            <div className="mt-0.5 text-xs text-zinc-400">
+              ปรับความละเอียดอนุภาคธาตุและพื้นหลังอัตโนมัติให้ลื่นไหล 60 FPS บนทุกอุปกรณ์
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {([
+                { id: 'auto', label: 'อัตโนมัติ (AUTO)', sub: 'ปรับตามเครื่อง' },
+                { id: 'high', label: 'สูง (HIGH)', sub: 'เอฟเฟกต์ครบ' },
+                { id: 'medium', label: 'กลาง (MED)', sub: 'สมดุลลื่นไหล' },
+                { id: 'low', label: 'ประหยัด (LOW)', sub: 'ลดภาระเครื่อง' },
+              ] as Array<{ id: QualityPreset; label: string; sub: string }>).map((opt) => {
+                const active = (settings.qualityPreset ?? 'auto') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => update({ qualityPreset: opt.id })}
+                    className={`flex min-h-[48px] cursor-pointer touch-manipulation flex-col items-center justify-center rounded-xl border px-3 py-1.5 text-center transition-all active:scale-95 ${
+                      active
+                        ? 'border-cyan-300 bg-cyan-500/20 text-white shadow-[0_0_12px_rgba(34,211,238,0.3)]'
+                        : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="text-xs font-extrabold">{opt.label}</span>
+                    <span className="text-[10px] text-zinc-300">{opt.sub}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

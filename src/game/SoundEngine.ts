@@ -1,4 +1,5 @@
 import type { AudioSettings, EnvironmentWorldId, GateType, GoddessCharacter } from '../types/game';
+import type { CabinetSoundTheme } from './cabinets/types';
 
 class PachinkoSoundEngine {
   private ctx: AudioContext | null = null;
@@ -30,7 +31,46 @@ class PachinkoSoundEngine {
   private lastElectricArcSoundTime = 0;
   private lastMechanicalSoundTime = 0;
   private lastCollectionSoundTime = 0;
+  private lastBumperSoundTime = 0;
+  private lastTargetSoundTime = 0;
+  private lastFlipperSoundTime = 0;
+  private lastSaucerSoundTime = 0;
+  private cabinetSoundTheme: CabinetSoundTheme = 'dragon';
   private initialized = false;
+  private duckActive = false;
+  private duckReleaseTimer: number | null = null;
+  private lastSpokenKey = '';
+  private lastSpokenAt = 0;
+
+  public setCabinetSoundTheme(theme: CabinetSoundTheme): void {
+    this.cabinetSoundTheme = theme;
+  }
+
+  private getThemePitch(): number {
+    switch (this.cabinetSoundTheme) {
+      case 'dragon':
+        return 0.94;
+      case 'ocean':
+        return 1.05;
+      case 'cyber':
+        return 1.18;
+      case 'temple':
+        return 0.88;
+      case 'gear':
+        return 0.92;
+      case 'phoenix':
+        return 1.12;
+      case 'ice':
+        return 1.24;
+      case 'storm':
+        return 1.08;
+      case 'sakura':
+        return 1.15;
+      case 'emperor':
+      default:
+        return 1.0;
+    }
+  }
 
   public ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -70,11 +110,42 @@ class PachinkoSoundEngine {
 
   public updateSettings(next: AudioSettings): void {
     this.settings = { ...next };
+    if (this.settings.muted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+      this.releaseDuck();
+    }
     this.applyVolumes();
   }
 
   public getSettings(): AudioSettings {
     return { ...this.settings };
+  }
+
+  private duckAudio(durationMs = 2600): void {
+    this.duckActive = true;
+    this.applyVolumes();
+    if (typeof window !== 'undefined') {
+      if (this.duckReleaseTimer !== null) {
+        window.clearTimeout(this.duckReleaseTimer);
+      }
+      this.duckReleaseTimer = window.setTimeout(() => {
+        this.releaseDuck();
+      }, Math.max(800, Math.min(8000, durationMs)));
+    }
+  }
+
+  private releaseDuck(): void {
+    if (this.duckReleaseTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.duckReleaseTimer);
+      this.duckReleaseTimer = null;
+    }
+    if (!this.duckActive) return;
+    this.duckActive = false;
+    this.applyVolumes();
   }
 
   private applyVolumes(): void {
@@ -91,11 +162,17 @@ class PachinkoSoundEngine {
     }
     const now = this.ctx.currentTime;
     const masterVal = this.settings.muted ? 0 : 1;
+    const musicDuck = this.duckActive ? 0.34 : 1;
+    const ambientDuck = this.duckActive ? 0.4 : 1;
     this.masterGain.gain.setTargetAtTime(masterVal, now, 0.02);
-    this.musicGain.gain.setTargetAtTime(this.settings.musicVolume * 0.32, now, 0.03);
+    this.musicGain.gain.setTargetAtTime(this.settings.musicVolume * 0.32 * musicDuck, now, 0.06);
     this.sfxGain.gain.setTargetAtTime(this.settings.sfxVolume * 0.65, now, 0.02);
     this.voiceGain.gain.setTargetAtTime(this.settings.voiceVolume * 0.6, now, 0.02);
-    this.ambientGain.gain.setTargetAtTime(this.settings.ambientVolume * 0.35, now, 0.05);
+    this.ambientGain.gain.setTargetAtTime(
+      this.settings.ambientVolume * 0.35 * ambientDuck,
+      now,
+      0.06
+    );
   }
 
   private playTone(
@@ -192,6 +269,7 @@ class PachinkoSoundEngine {
               : 1700;
 
     this.ambientTimer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (this.settings.muted || this.settings.ambientVolume <= 0.01) return;
       if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -328,14 +406,102 @@ class PachinkoSoundEngine {
     if (now - this.lastCollectionSoundTime < 70) return;
     this.lastCollectionSoundTime = now;
 
+    const p = this.getThemePitch();
     if (points >= 40) {
-      this.playTone(659.25, 0.12, 'triangle', 'sfx', 0.2, 0);
-      this.playTone(987.77, 0.16, 'sine', 'sfx', 0.2, 0.045);
+      this.playTone(659.25 * p, 0.12, 'triangle', 'sfx', 0.2, 0);
+      this.playTone(987.77 * p, 0.16, 'sine', 'sfx', 0.2, 0.045);
     } else if (points > 0) {
-      this.playTone(523.25, 0.09, 'triangle', 'sfx', 0.15, 0, 659.25);
+      this.playTone(523.25 * p, 0.09, 'triangle', 'sfx', 0.15, 0, 659.25 * p);
     } else {
-      this.playTone(340, 0.07, 'sine', 'sfx', 0.11, 0, 260);
+      this.playTone(340 * p, 0.07, 'sine', 'sfx', 0.11, 0, 260 * p);
     }
+  }
+
+  public playBumperHit(intensity = 0.85): void {
+    const now = performance.now();
+    if (now - this.lastBumperSoundTime < 55) return;
+    this.lastBumperSoundTime = now;
+
+    const p = this.getThemePitch();
+    const clamped = Math.min(1, Math.max(0.3, intensity));
+    const wave: OscillatorType =
+      this.cabinetSoundTheme === 'cyber' || this.cabinetSoundTheme === 'storm'
+        ? 'sawtooth'
+        : this.cabinetSoundTheme === 'ice' || this.cabinetSoundTheme === 'sakura'
+          ? 'sine'
+          : 'triangle';
+    this.playTone(210 * p, 0.095, 'triangle', 'sfx', 0.25 * clamped, 0, 520 * p);
+    this.playTone(880 * p + Math.random() * 140, 0.075, wave, 'sfx', 0.13 * clamped, 0.01, 1480 * p);
+  }
+
+  public playSlingshotHit(): void {
+    const now = performance.now();
+    if (now - this.lastBumperSoundTime < 50) return;
+    this.lastBumperSoundTime = now;
+
+    const p = this.getThemePitch();
+    this.playTone(280 * p, 0.08, 'sawtooth', 'sfx', 0.17, 0, 640 * p);
+    this.playTone(940 * p, 0.06, 'triangle', 'sfx', 0.14, 0.015, 1320 * p);
+  }
+
+  public playDropTargetHit(bankCleared = false): void {
+    const now = performance.now();
+    if (!bankCleared && now - this.lastTargetSoundTime < 48) return;
+    this.lastTargetSoundTime = now;
+
+    const p = this.getThemePitch();
+    if (bankCleared) {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      notes.forEach((n, i) => {
+        this.playTone(n * p, 0.24, 'triangle', 'sfx', 0.22, i * 0.048);
+      });
+    } else {
+      this.playTone(680 * p, 0.075, 'square', 'sfx', 0.13, 0, 420 * p);
+      this.playTone(1180 * p, 0.08, 'triangle', 'sfx', 0.15, 0.015, 1520 * p);
+    }
+  }
+
+  public playSaucerCapture(): void {
+    const now = performance.now();
+    if (now - this.lastSaucerSoundTime < 140) return;
+    this.lastSaucerSoundTime = now;
+
+    const p = this.getThemePitch();
+    this.playTone(360 * p, 0.14, 'sine', 'sfx', 0.22, 0, 960 * p);
+    this.playTone(720 * p, 0.18, 'triangle', 'sfx', 0.17, 0.07, 1380 * p);
+  }
+
+  public playFlipperSwing(): void {
+    const now = performance.now();
+    if (now - this.lastFlipperSoundTime < 55) return;
+    this.lastFlipperSoundTime = now;
+
+    this.playTone(145, 0.06, 'triangle', 'sfx', 0.22, 0, 290);
+    this.playTone(460, 0.035, 'sine', 'sfx', 0.11, 0, 220);
+  }
+
+  public playJackpotHole(): void {
+    const p = this.getThemePitch();
+    const fanfare = [587.33, 739.99, 880, 1174.66, 1567.98, 2093];
+    fanfare.forEach((n, i) => {
+      this.playTone(n * p, 0.34, 'triangle', 'sfx', 0.23, i * 0.05);
+      this.playTone(n * 0.5 * p, 0.3, 'sine', 'sfx', 0.13, i * 0.05);
+    });
+  }
+
+  public playMultiballStart(): void {
+    const p = this.getThemePitch();
+    const notes = [440, 554.37, 659.25, 880, 1108.73, 1318.51];
+    notes.forEach((n, i) => {
+      this.playTone(n * p, 0.26, 'sawtooth', 'sfx', 0.13, i * 0.045);
+      this.playTone(n * 1.5 * p, 0.18, 'sine', 'sfx', 0.12, i * 0.045 + 0.02);
+    });
+  }
+
+  public playBallSave(): void {
+    const p = this.getThemePitch();
+    this.playTone(523.25 * p, 0.12, 'sine', 'sfx', 0.2, 0, 783.99 * p);
+    this.playTone(1046.5 * p, 0.18, 'triangle', 'sfx', 0.2, 0.06, 1318.5 * p);
   }
 
   public playGateHit(gateType: GateType): void {
@@ -426,11 +592,142 @@ class PachinkoSoundEngine {
     notes.forEach((n, i) => this.playTone(n, 0.42, 'triangle', 'sfx', 0.24, i * 0.095));
   }
 
+  public playGoddessElementUnlock(element: 'LUCK' | 'WATER' | 'FIRE' | 'NATURE' | 'LIGHT'): void {
+    if (element === 'LUCK') {
+      // Sparkling crimson lucky chime arpeggio
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        this.playTone(f, 0.26, 'triangle', 'sfx', 0.22, i * 0.045)
+      );
+    } else if (element === 'WATER') {
+      // Crystalline hydro-moon shimmer
+      [587.33, 739.99, 987.77, 1174.66].forEach((f, i) =>
+        this.playTone(f, 0.3, 'sine', 'sfx', 0.22, i * 0.05, f * 1.03)
+      );
+    } else if (element === 'FIRE') {
+      // Solar ignition brass & flare
+      this.playTone(220, 0.24, 'sawtooth', 'sfx', 0.16, 0, 440);
+      [659.25, 880, 1318.51].forEach((f, i) =>
+        this.playTone(f, 0.28, 'triangle', 'sfx', 0.22, 0.04 + i * 0.05)
+      );
+    } else if (element === 'NATURE') {
+      // Sakura koto pentatonic flourish
+      [523.25, 587.33, 783.99, 880, 1174.66].forEach((f, i) =>
+        this.playTone(f, 0.28, 'triangle', 'sfx', 0.2, i * 0.04)
+      );
+    } else {
+      // Astral starlight radiant chord
+      [880, 1108.73, 1318.51, 1760].forEach((f, i) =>
+        this.playTone(f, 0.36, 'sine', 'sfx', 0.21, i * 0.045)
+      );
+    }
+  }
+
+  public playGoddessOverdriveFanfare(): void {
+    // Deep taiko impact + 5-goddess ascending resonance + radiant overdrive chord
+    this.playTone(98, 0.45, 'sine', 'sfx', 0.34, 0, 49);
+    const fiveGoddessScale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1318.51, 1567.98, 2093];
+    fiveGoddessScale.forEach((f, idx) => {
+      this.playTone(f, 0.48, 'triangle', 'sfx', 0.24, 0.06 + idx * 0.042);
+      this.playTone(f * 0.5, 0.42, 'sawtooth', 'sfx', 0.1, 0.06 + idx * 0.042);
+    });
+    const overdriveChord = [523.25, 659.25, 783.99, 1046.5, 1567.98];
+    overdriveChord.forEach((f) => {
+      this.playTone(f, 1.15, 'triangle', 'sfx', 0.2, 0.5);
+      this.playTone(f * 2, 0.55, 'sine', 'sfx', 0.09, 0.56);
+    });
+  }
+
   public playUiClick(): void {
     this.playTone(740, 0.055, 'sine', 'sfx', 0.15, 0, 920);
   }
 
+  public playCardFlip(): void {
+    this.playTone(420, 0.09, 'triangle', 'sfx', 0.2, 0, 1180);
+    this.playTone(980, 0.08, 'sine', 'sfx', 0.14, 0.05, 1480);
+  }
+
+  public playSlotSpinTick(): void {
+    const f = 520 + Math.random() * 140;
+    this.playTone(f, 0.028, 'square', 'sfx', 0.055, 0, f * 0.85);
+  }
+
+  public playSlotReelStop(reelIndex: number): void {
+    const base = 260 + reelIndex * 75;
+    this.playTone(base, 0.09, 'triangle', 'sfx', 0.24, 0, base * 0.65);
+    this.playTone(base * 2.2, 0.085, 'sine', 'sfx', 0.18, 0.02, base * 2.6);
+  }
+
+  public playChestOpen(isRare: boolean): void {
+    this.playTone(210, 0.14, 'sawtooth', 'sfx', 0.14, 0, 340);
+    const notes = isRare
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
+      : [440, 554.37, 659.25, 880];
+    notes.forEach((n, idx) => {
+      this.playTone(n, 0.24, 'triangle', 'sfx', 0.2, 0.08 + idx * 0.045);
+    });
+  }
+
+  public playFishingCast(): void {
+    this.playTone(680, 0.14, 'sine', 'sfx', 0.16, 0, 260);
+    this.playTone(320, 0.11, 'triangle', 'sfx', 0.12, 0.04, 180);
+  }
+
+  public playFishingSplash(): void {
+    this.playTone(340, 0.12, 'sine', 'sfx', 0.17, 0, 580);
+    this.playTone(240, 0.16, 'triangle', 'sfx', 0.12, 0.04, 140);
+  }
+
+  public playFishBite(): void {
+    this.playTone(880, 0.07, 'square', 'sfx', 0.14, 0, 1180);
+    this.playTone(1180, 0.09, 'triangle', 'sfx', 0.18, 0.06, 1560);
+  }
+
+  public playFishCatch(isRare: boolean): void {
+    const chord = isRare ? [587.33, 880, 1174.66, 1760] : [523.25, 659.25, 1046.5];
+    chord.forEach((n, i) => {
+      this.playTone(n, 0.22, 'triangle', 'sfx', 0.2, i * 0.045);
+    });
+  }
+
+  public playWheelTick(speedNorm = 0.5): void {
+    const pitch = 720 + Math.max(0, Math.min(1, speedNorm)) * 460;
+    this.playTone(pitch, 0.032, 'triangle', 'sfx', 0.16, 0, pitch * 0.72);
+  }
+
+  public playPerfectBeat(isCenter: boolean): void {
+    this.playTone(isCenter ? 1046.5 : 520, 0.04, 'sine', 'sfx', isCenter ? 0.12 : 0.06, 0);
+  }
+
+  public playPerfectStop(tier: 'jackpot' | 'great' | 'good' | 'normal' | 'miss'): void {
+    if (tier === 'jackpot') {
+      this.playSuperFeverActivate();
+    } else if (tier === 'great') {
+      this.playBonusActivate();
+    } else if (tier === 'good') {
+      this.playGateHit('normal');
+    } else if (tier === 'normal') {
+      this.playTone(523.25, 0.12, 'triangle', 'sfx', 0.18, 0, 659.25);
+    } else {
+      this.playTone(260, 0.18, 'sawtooth', 'sfx', 0.15, 0, 150);
+    }
+  }
+
   public speakCharacterLine(character: GoddessCharacter, line: string): void {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+
+    // Prevent awkward duplicate/overlapping rapid speech playback
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const key = `${character.id}:${trimmed}`;
+    if (key === this.lastSpokenKey && now - this.lastSpokenAt < 1800) {
+      return;
+    }
+    this.lastSpokenKey = key;
+    this.lastSpokenAt = now;
+
+    // Gentle Audio Ducking on BGM & Ambient while character speaks
+    this.duckAudio(Math.min(5500, Math.max(1800, trimmed.length * 65)));
+
     const base = 440 * character.voicePitch;
     this.playTone(base, 0.18, 'sine', 'voice', 0.18, 0);
     this.playTone(base * 1.25, 0.22, 'triangle', 'voice', 0.16, 0.07);
@@ -445,14 +742,16 @@ class PachinkoSoundEngine {
     }
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(line);
+      const utter = new SpeechSynthesisUtterance(trimmed);
       utter.volume = Math.min(1, Math.max(0, this.settings.voiceVolume));
       utter.pitch = Math.min(1.6, Math.max(0.7, character.voicePitch));
       utter.rate = Math.min(1.3, Math.max(0.8, character.voiceRate));
       utter.lang = 'th-TH';
+      utter.onend = () => this.releaseDuck();
+      utter.onerror = () => this.releaseDuck();
       window.speechSynthesis.speak(utter);
     } catch {
-      // Ignore environments without speech synthesis voices
+      this.releaseDuck();
     }
   }
 
@@ -472,6 +771,7 @@ class PachinkoSoundEngine {
 
     this.bgmStep = 0;
     this.bgmTimer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (this.settings.muted || this.settings.musicVolume <= 0.01) return;
       if (!this.ctx || this.ctx.state !== 'running') return;
 

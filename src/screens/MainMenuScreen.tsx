@@ -1,4 +1,15 @@
-import { BookHeart, Lock, Palette, Play, Shield, SlidersHorizontal, Trophy, User } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Lock,
+  Megaphone,
+  Palette,
+  Pause,
+  Play,
+  Shield,
+  SlidersHorizontal,
+  Trophy,
+  User,
+} from 'lucide-react';
 import { DigitalLedReadout } from '../components/DigitalScoreBoard';
 import {
   NEON_PALETTES,
@@ -14,6 +25,19 @@ import type {
   PlayerProfile,
   ScreenId,
 } from '../types/game';
+
+const NEON_ANNOUNCEMENTS: string[] = [
+  '🌸 ยินดีต้อนรับสู่ ห้าเทพธิดา ปาจิงโกะ ดินแดนแห่งเทพธิดาทั้งห้า ที่ซึ่งทุกการหมุนเต็มไปด้วยมนต์เสน่ห์แห่งญี่ปุ่น!',
+  '👑 พบกับ 5 เทพธิดาผู้พิทักษ์โชคชะตา ซากุระ มิซึกิ ฮิโนะ สึกิโยะ และคินกะ พร้อมเปิดตำนานบทใหม่ไปกับคุณ!',
+  '🎰 สัมผัสประสบการณ์ปาจิงโกะแบบญี่ปุ่น ควบคุมการยิงลูกเหล็กด้วยตัวเอง เพลิดเพลินกับแสง สี เสียง และเอฟเฟกต์สุดตระการตา!',
+  '✨ สะสมคะแนนจากการเล่น ปลดล็อกความสำเร็จ และค้นพบความลับที่ซ่อนอยู่ในวิหารเทพธิดาทั้งห้า!',
+  '🔥 ฮิโนะ เทพธิดาแห่งเปลวเพลิง กำลังรอให้คุณปลุกพลังแห่งไฟ เตรียมพบกับแอนิเมชันสุดอลังการ!',
+  '🌙 เมื่อแสงจันทร์ปรากฏ สึกิโยะจะเปิดประตูสู่ดินแดนลึกลับ พบกับฉากพิเศษที่รอให้คุณค้นพบ!',
+  '💎 สะสมการ์ดตัวละคร ปลดล็อกชุดแฟชั่น และรวบรวมคอลเลกชันเทพธิดาให้ครบทั้งห้า!',
+  '🏆 พิชิตภารกิจประจำวัน เพิ่มคะแนนสะสม และก้าวขึ้นสู่ตำแหน่งผู้พิชิตวิหารแห่งเทพธิดา!',
+  '🐠 เพลิดเพลินกับฉากใต้น้ำ ปลาคาร์ปญี่ปุ่น ดอกซากุระ และเอฟเฟกต์แสงนีออนที่เคลื่อนไหวอย่างมีชีวิตชีวา!',
+  '🎊 การผจญภัยครั้งใหม่เริ่มต้นแล้ว! เข้าสู่วิหารแห่งโชคชะตา แล้วค้นพบเรื่องราวที่ซ่อนอยู่ของ FIVE GODDESSES!',
+];
 
 interface MainMenuScreenProps {
   profile: PlayerProfile;
@@ -40,6 +64,8 @@ export function MainMenuScreen({
   onSelectNeonPalette,
   onStartPlay,
 }: MainMenuScreenProps) {
+  const [tickerPaused, setTickerPaused] = useState(false);
+
   const activeGoddess =
     FIVE_GODDESSES.find((g) => g.id === profile.selectedCharacterId) || FIVE_GODDESSES[0];
 
@@ -48,7 +74,87 @@ export function MainMenuScreen({
     activeGoddess.dialogues.greeting;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-8">
+      {/* Neon Scrolling Announcement Ticker Bar */}
+      <section
+        aria-label="แถบประกาศข้อความนีออน"
+        className="mb-5 flex items-center gap-2 overflow-hidden rounded-2xl border-2 bg-[#0c0519]/95 px-2.5 py-2 shadow-xl sm:gap-3 sm:px-3.5"
+        style={{
+          borderColor: `${activeNeonPalette.primary}88`,
+          boxShadow: `0 6px 24px rgba(0,0,0,0.65), 0 0 18px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.28)')}`,
+        }}
+      >
+        <div
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-black tracking-wide text-zinc-950 sm:text-xs"
+          style={{
+            borderColor: `${activeNeonPalette.secondary}cc`,
+            background: `linear-gradient(135deg, ${activeNeonPalette.primary}, ${activeNeonPalette.secondary})`,
+            boxShadow: `0 0 12px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.45)')}`,
+          }}
+        >
+          <Megaphone className="h-3.5 w-3.5 shrink-0" />
+          <span>ประกาศ</span>
+        </div>
+
+        <div
+          className="relative min-w-0 flex-1 overflow-hidden"
+          style={{
+            maskImage:
+              'linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%)',
+          }}
+        >
+          <div
+            className="animate-neon-ticker flex items-center"
+            style={{
+              animationPlayState: tickerPaused ? 'paused' : 'running',
+            }}
+          >
+            {[0, 1].map((dupIdx) => (
+              <div
+                key={dupIdx}
+                aria-hidden={dupIdx === 1}
+                className="flex shrink-0 items-center gap-8 pr-8"
+              >
+                {NEON_ANNOUNCEMENTS.map((msg, idx) => (
+                  <span
+                    key={`${dupIdx}-${idx}`}
+                    className="inline-flex items-center gap-8 whitespace-nowrap text-xs font-bold tracking-wide text-zinc-100 sm:text-sm"
+                    style={{
+                      textShadow: `0 0 10px ${activeNeonPalette.glowRgba.replace(/0\.\d+\)/, '0.52)')}`,
+                    }}
+                  >
+                    <span>{msg}</span>
+                    <span
+                      aria-hidden="true"
+                      className="text-xs font-black"
+                      style={{ color: activeNeonPalette.secondary }}
+                    >
+                      ✦
+                    </span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setTickerPaused((p) => !p)}
+          aria-label={tickerPaused ? 'เล่นแถบประกาศต่อ' : 'หยุดแถบประกาศชั่วคราว'}
+          title={tickerPaused ? 'เล่นต่อ' : 'หยุดชั่วคราว'}
+          className="flex h-9 w-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-white/8 text-zinc-100 transition-colors hover:bg-white/15 active:scale-95"
+        >
+          {tickerPaused ? (
+            <Play className="h-3.5 w-3.5 fill-current text-cyan-300" />
+          ) : (
+            <Pause className="h-3.5 w-3.5 text-pink-300" />
+          )}
+        </button>
+      </section>
+
       {/* Hero Split */}
       <section className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
         {/* Left: Title, Active Goddess Greeting, Primary Launch CTA */}
@@ -85,10 +191,20 @@ export function MainMenuScreen({
             >
               ห้าเทพธิดา ปาจิงโกะ
             </h1>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-200 sm:text-base">
-              สัมผัสฟิสิกส์ลูกเหล็กสมจริง 10 เทพธิดาพร้อมอัลบั้มภาพ 7 มุมใบหน้าเดิม คันโยกหมุนปรับแรงยิง
-              ใบพัดปรับระดับความเร็ว สกิลตู้ 10 แบบ ป้ายฉายาประดับยอดตู้ 30 แบบ และโหมดฟีเวอร์ลับเมื่อสะสมเกจครบ 100%
-            </p>
+            <div className="mt-4 max-w-xl space-y-2.5 text-sm leading-relaxed text-zinc-200 sm:text-base">
+              <p>
+                ในอดีตกาล ณ ดินแดนศักดิ์สิทธิ์แห่งญี่ปุ่น มีตำนานเล่าขานถึงเทพธิดาทั้งห้า ผู้ได้รับพลังจากดวงดาวทั้งห้า เพื่อปกป้องสมดุลแห่งโชคลาภ ความมั่งคั่ง และโชคชะตาของมนุษย์
+              </p>
+              <p>
+                เทพธิดาทั้งห้าได้สร้างวิหารศักดิ์สิทธิ์ขึ้น และซ่อนพลังแห่งโชคลาภไว้ภายในลูกเหล็กวิเศษนับพันลูก ทุกลูกต่างมีพลังลึกลับที่รอวันถูกปลดปล่อย
+              </p>
+              <p className="font-semibold text-pink-200">
+                แต่พลังเหล่านั้นจะตื่นขึ้นได้ก็ต่อเมื่อมีผู้กล้าก้าวเข้าสู่วิหารแห่งปาจิงโกะ และพิสูจน์โชคชะตาของตนเอง!
+              </p>
+              <p className="italic text-amber-200/95">
+                เมื่อแสงไฟเริ่มส่องสว่าง เสียงลูกเหล็กกระทบหมุดดังขึ้น วงล้อแห่งโชคชะตาก็เริ่มหมุน...
+              </p>
+            </div>
 
             {/* Active Goddess Quote */}
             <div className="mt-6 flex items-center gap-4 border-y border-white/10 py-4">
@@ -114,7 +230,7 @@ export function MainMenuScreen({
             <button
               type="button"
               onClick={onStartPlay}
-              className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[52px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl px-7 py-3.5 text-base font-black text-zinc-950 shadow-lg transition-transform hover:brightness-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 whitespace-nowrap shrink-0"
               style={{
                 background: `linear-gradient(135deg, ${activeGoddess.primaryColor}, ${activeGoddess.secondaryColor})`,
                 boxShadow: `0 8px 26px ${activeGoddess.accentGlow.replace(/0\.\d+\)/, '0.45)')}`,
@@ -122,24 +238,6 @@ export function MainMenuScreen({
             >
               <Play className="h-4 w-4 fill-current" />
               เริ่มเล่นตู้ปาจิงโกะ
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('novel')}
-              className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border-2 border-fuchsia-400 bg-gradient-to-r from-[#280b3c] to-[#1a0a2e] px-5 py-3 text-sm font-extrabold text-fuchsia-100 transition-transform hover:-translate-y-0.5 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0"
-              style={{
-                boxShadow: '0 4px 0 #070312, 0 0 20px rgba(232, 121, 249, 0.34)',
-              }}
-            >
-              <BookHeart className="h-4 w-4 text-pink-300" />
-              คลังนิยาย
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('characters')}
-              className="inline-flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/30 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 transition-all hover:bg-white/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 whitespace-nowrap shrink-0"
-            >
-              เลือกเทพธิดา
             </button>
           </div>
         </div>

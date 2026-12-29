@@ -1,5 +1,17 @@
 export type CabinetId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
+export type CabinetSoundTheme =
+  | 'dragon'
+  | 'ocean'
+  | 'cyber'
+  | 'temple'
+  | 'gear'
+  | 'phoenix'
+  | 'ice'
+  | 'storm'
+  | 'sakura'
+  | 'emperor';
+
 export type BallJourneyState =
   | 'READY'
   | 'LAUNCHED'
@@ -26,7 +38,167 @@ export type MechanicalMovementKind =
   | 'gate_toggle'
   | 'moving_platform'
   | 'moving_bridge'
-  | 'kicker';
+  | 'kicker'
+  | 'moving_divider'
+  | 'timed_gate'
+  | 'impact_gate';
+
+export type SpinnerType =
+  | 'single'
+  | 'double'
+  | 'triple'
+  | 'counter_rotating'
+  | 'variable_speed'
+  | 'impact_activated';
+
+export interface SpinnerConfig {
+  id: string;
+  label: string;
+  type: SpinnerType;
+  x: number;
+  y: number;
+  radius: number;
+  bladeCount: 2 | 3 | 4;
+  angularSpeed: number; // rad/sec
+  direction: 1 | -1;
+  impactForce: number;
+  color: string;
+  glow: string;
+}
+
+export interface PopBumperConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  radius: number;
+  kickForce: number;
+  points: number;
+  color: string;
+  glow: string;
+}
+
+export interface SlingshotConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  kickForce: number;
+  points: number;
+  color: string;
+}
+
+export interface DropTargetConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  points: number;
+  color: string;
+}
+
+export interface StandUpTargetConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  points: number;
+  color: string;
+}
+
+export interface MovingTargetConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  axis: 'x' | 'y';
+  range: number;
+  speed: number;
+  phase: number;
+  points: number;
+  color: string;
+}
+
+export interface RampConfig {
+  id: string;
+  label: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  boostForce: number;
+  color: string;
+}
+
+export interface SaucerConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  radius: number;
+  holdMs: number;
+  ejectVx: number;
+  ejectVy: number;
+  points: number;
+  triggersMultiball?: boolean;
+  color: string;
+}
+
+export interface JackpotHoleConfig {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  radius: number;
+  points: number;
+  color: string;
+}
+
+export interface FlipperConfig {
+  id: string;
+  side: 'left' | 'right';
+  x: number;
+  y: number;
+  length: number;
+  thickness: number;
+  restAngle: number;
+  activeAngle: number;
+  color: string;
+}
+
+export type MissionTargetKind =
+  | 'spinner'
+  | 'bumper'
+  | 'drop_target'
+  | 'target'
+  | 'saucer'
+  | 'jackpot';
+
+export interface CabinetMissionConfig {
+  id: string;
+  title: string;
+  targetKind: MissionTargetKind;
+  requiredHits: number;
+  rewardPoints: number;
+}
+
+export interface CabinetBonusConfig {
+  ballSaveDurationSec: number;
+  multiballCount: number;
+  jackpotDurationSec: number;
+  mission: CabinetMissionConfig;
+}
 
 export interface MechanicalObjectConfig {
   id: string;
@@ -92,13 +264,52 @@ export interface CabinetConfiguration {
   englishName: string;
   thaiName: string;
   subtitle: string;
+  boundSkillId: import('../../data/cabinetCustomization').CabinetSkillId;
+  originStory: string;
+  cabinetMotto: string;
   accentColor: string;
   secondaryColor: string;
+  soundTheme: CabinetSoundTheme;
   staticRails: StaticRailConfig[];
   mechanisms: MechanicalObjectConfig[];
+  spinners: SpinnerConfig[];
+  popBumpers: PopBumperConfig[];
+  slingshots: SlingshotConfig[];
+  dropTargets: DropTargetConfig[];
+  standUpTargets: StandUpTargetConfig[];
+  movingTargets: MovingTargetConfig[];
+  ramps: RampConfig[];
+  saucers: SaucerConfig[];
+  jackpotHole: JackpotHoleConfig;
+  flippers: FlipperConfig[];
+  bonusConfig: CabinetBonusConfig;
   magneticFields: MagneticFieldConfig[];
   customPins: Array<[number, number, boolean?]>;
   collectionChannels: FinalCollectionChannelConfig[];
+}
+
+export interface RoundSessionRecord {
+  roundNumber: number;
+  cabinetId: CabinetId;
+  seed: string;
+  startedAt: number;
+}
+
+export interface BonusSystemSnapshot {
+  ballSaveActive: boolean;
+  ballSaveRemainingSec: number;
+  multiballActive: boolean;
+  multiballRemainingSec: number;
+  jackpotActive: boolean;
+  jackpotRemainingSec: number;
+  bonusMultiplier: number;
+  missionTitle: string;
+  missionProgress: number;
+  missionTarget: number;
+  missionCompleted: boolean;
+  missionRewardPoints: number;
+  dropTargetsRemaining: number;
+  dropTargetsTotal: number;
 }
 
 export interface BallRecoveryEvent {

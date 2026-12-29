@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Flag, Play } from 'lucide-react';
 import { CabinetCustomizationModal } from './components/CabinetCustomizationModal';
 import { CabinetLighting } from './components/CabinetLighting';
+import { CabinetSkinGalleryModal } from './components/CabinetSkinGalleryModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FiveGoddessFeverOverlay } from './components/fever/FiveGoddessFeverOverlay';
 import { FeverStageScreen } from './components/FeverStageScreen';
 import { MobileScrollTab } from './components/MobileScrollTab';
 import type { PachinkoBoardHandle } from './components/PachinkoBoard';
 import { BALLS_PER_COIN } from './components/RotaryLauncher';
-import { SuperFeverMaxCelebration } from './components/SuperFeverMaxCelebration';
-import { SuperFeverScreen } from './components/SuperFeverScreen';
 import {
   CABINET_SKILLS,
   CABINET_SKILL_MAP,
@@ -16,19 +16,47 @@ import {
   NEON_PALETTES,
   NEON_PALETTE_MAP,
   NEON_TITLE_MAP,
+  evaluateTitleUnlock,
   loadCabinetCustomization,
   saveCabinetCustomization,
   type CabinetSkillId,
   type NeonPaletteId,
+  type TitleUnlockStats,
 } from './data/cabinetCustomization';
+import {
+  getCabinetSkinById,
+  loadSavedCabinetSkinId,
+  preloadCabinetSkins,
+  saveCabinetSkinId,
+  type CabinetSkinId,
+} from './data/cabinetSkins';
 import { DEFAULT_GAME_CONFIG, GODDESS_MAP } from './data/characters';
 import type {
   FreeGameHistoryRecord,
   FreeGameOutcome,
   FreeGameScoreInterface,
 } from './freegame/types';
-import { selectRandomCabinetId } from './game/cabinets/cabinetConfigs';
-import type { CabinetId, RoundLedgerSnapshot, RoundState } from './game/cabinets/types';
+import {
+  appendQueuedAnnouncement,
+  loadAnnouncements,
+} from './data/announcementStore';
+import {
+  CABINET_CONFIG_MAP,
+  loadActiveRoundSession,
+  loadDiscoveredCabinets,
+  recordDiscoveredCabinet,
+  startNewRandomRoundSession,
+} from './game/cabinets/cabinetConfigs';
+import type {
+  BonusSystemSnapshot,
+  CabinetId,
+  RoundLedgerSnapshot,
+  RoundSessionRecord,
+  RoundState,
+} from './game/cabinets/types';
+import type { BonusRewardEvent } from './game/systems/bonusSystem';
+import type { ObstacleCollisionEvent } from './game/systems/obstacleSystem';
+import { useFiveGoddessFever } from './game/fever/useFiveGoddessFever';
 import { soundEngine } from './game/SoundEngine';
 import { useArcadeSystems } from './hooks/useArcadeSystems';
 import { AdminDashboardScreen } from './screens/AdminDashboardScreen';
@@ -84,14 +112,15 @@ function PachinkoArcadeApp() {
   const [celebrationSignal, setCelebrationSignal] = useState(0);
   const [lightingErrorFlash, setLightingErrorFlash] = useState(false);
 
-  // 10 Switchable Cabinet Skills + 30 Neon Sign Cabinet Titles + 5 Neon Lighting Palettes
+  // 30 Unlockable Titles + 5 Soft Neon Palettes (10 Cabinet Skills are permanently bound 1:1 to Cabinets 1..10)
   const initialCustom = loadCabinetCustomization();
-  const [activeSkillId, setActiveSkillId] = useState<CabinetSkillId>(initialCustom.skillId);
   const [activeNeonTitleId, setActiveNeonTitleId] = useState<string>(initialCustom.neonTitleId);
   const [activeNeonPaletteId, setActiveNeonPaletteId] = useState<NeonPaletteId>(
     initialCustom.neonPaletteId
   );
   const [customModalTab, setCustomModalTab] = useState<'titles' | 'skills' | null>(null);
+  const [activeSkinId, setActiveSkinId] = useState<CabinetSkinId>(() => loadSavedCabinetSkinId());
+  const [skinGalleryOpen, setSkinGalleryOpen] = useState(false);
 
   // Leaderboard & History state
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -104,9 +133,17 @@ function PachinkoArcadeApp() {
   const profileRef = useRef<PlayerProfile>(profile);
   const configRef = useRef<GameConfig>(config);
 
-  // Gameplay & Physics Session State (Locked Random Cabinet 1..10 + Strict End-of-Round Scoring)
+  // Gameplay & Physics Session State (Persistent Random Cabinet 1..10 + Seed + Strict End-of-Round Scoring)
   const boardRef = useRef<PachinkoBoardHandle | null>(null);
-  const [lockedCabinetId, setLockedCabinetId] = useState<CabinetId>(() => selectRandomCabinetId());
+  const [roundSession, setRoundSession] = useState<RoundSessionRecord>(() =>
+    loadActiveRoundSession()
+  );
+  const lockedCabinetId: CabinetId = roundSession.cabinetId;
+  const [bonusSnapshot, setBonusSnapshot] = useState<BonusSystemSnapshot | null>(null);
+  const [announcements, setAnnouncements] = useState<string[]>(() => loadAnnouncements());
+  const [discoveredCabinets, setDiscoveredCabinets] = useState<CabinetId[]>(() =>
+    loadDiscoveredCabinets()
+  );
   const [roundState, setRoundState] = useState<RoundState>('LOCKED_READY');
   const [ledgerSnapshot, setLedgerSnapshot] = useState<RoundLedgerSnapshot | null>(null);
   const [finalRoundLedger, setFinalRoundLedger] = useState<RoundLedgerSnapshot | null>(null);
@@ -118,6 +155,7 @@ function PachinkoArcadeApp() {
   const [maxCombo, setMaxCombo] = useState(0);
   const [feverGauge, setFeverGauge] = useState(1);
   const [feverOverlayOpen, setFeverOverlayOpen] = useState(false);
+  const [pendingFeverMinigame, setPendingFeverMinigame] = useState(false);
   const [feverCycleCount, setFeverCycleCount] = useState(0);
   const [remainingBalls, setRemainingBalls] = useState(DEFAULT_GAME_CONFIG.startingBalls);
   const [ballsLaunched, setBallsLaunched] = useState(0);
@@ -165,6 +203,7 @@ function PachinkoArcadeApp() {
   const liveSessionScoreRef = useRef<number>(0);
   const exitConfirmOpenRef = useRef<boolean>(false);
   const customModalOpenRef = useRef<boolean>(false);
+  const skinGalleryOpenRef = useRef<boolean>(false);
   const superFeverCelebrationOpenRef = useRef<boolean>(false);
 
   const registerBackInterceptor = useCallback((fn: (() => boolean) | null) => {
@@ -176,32 +215,85 @@ function PachinkoArcadeApp() {
   const ballsLaunchedRef = useRef<number>(0);
   const feverGaugeRef = useRef<number>(1);
   const feverOverlayOpenRef = useRef<boolean>(false);
+  const pendingFeverMinigameRef = useRef<boolean>(false);
+  const fiveGoddessFeverStateRef = useRef<string>('IDLE');
+  const fiveGoddessOverlayOpenRef = useRef<boolean>(false);
   const remainingBallsRef = useRef<number>(remainingBalls);
+  const lockedCabinetConfig = CABINET_CONFIG_MAP[lockedCabinetId] ?? CABINET_CONFIG_MAP[1];
+  const activeSkillId: CabinetSkillId = lockedCabinetConfig.boundSkillId;
   const activeSkillIdRef = useRef<CabinetSkillId>(activeSkillId);
   const lastCollisionDistanceAtRef = useRef<number>(0);
+  const lastFeverPinChargeAtRef = useRef<number>(0);
+  const lastFeverMechChargeAtRef = useRef<number>(0);
+  const feverEventSeqRef = useRef<number>(1);
   const arcadeDistanceRef = useRef<(m: number) => void>(() => {});
   const arcadeBonusRef = useRef<(d: number, m: 2 | 3 | 4, r: string) => void>(() => {});
   const arcadeNotifyRef = useRef<(msg: string) => void>(() => {});
   const arcadeResetRef = useRef<() => void>(() => {});
   const arcadeStopRef = useRef<(reason?: string) => void>(() => {});
 
+  const titleUnlockStats = useMemo<TitleUnlockStats>(
+    () => ({
+      totalPoints: profile.totalPoints + liveSessionScore,
+      bestScore: Math.max(profile.bestScore, liveSessionScore),
+      gamesPlayed: profile.sessionsPlayed,
+      discoveredCabinetCount: discoveredCabinets.length,
+      unlockedGoddessCount: profile.unlockedCharacters.length,
+    }),
+    [
+      profile.totalPoints,
+      profile.bestScore,
+      profile.sessionsPlayed,
+      profile.unlockedCharacters.length,
+      liveSessionScore,
+      discoveredCabinets.length,
+    ]
+  );
+
   const activeGoddess = GODDESS_MAP[profile.selectedCharacterId] || GODDESS_MAP.sakura;
   const activeSkill = CABINET_SKILL_MAP[activeSkillId] || CABINET_SKILLS[0];
-  const activeNeonTitle = NEON_TITLE_MAP[activeNeonTitleId] || NEON_CABINET_TITLES[0];
+  const requestedNeonTitle = NEON_TITLE_MAP[activeNeonTitleId] || NEON_CABINET_TITLES[0];
+  const activeNeonTitle = evaluateTitleUnlock(requestedNeonTitle, titleUnlockStats).unlocked
+    ? requestedNeonTitle
+    : NEON_CABINET_TITLES[0];
   const activeNeonPalette = NEON_PALETTE_MAP[activeNeonPaletteId] || NEON_PALETTES[0];
+  const activeSkin = getCabinetSkinById(activeSkinId);
   const isAdmin = false;
   const superFeverMaxTarget = Math.max(2500, config.scores.super * 5);
   const superFeverCelebrationOpen = superFeverCelebration?.open === true;
 
-  // Persist Cabinet Skill, Neon Title & Neon Palette whenever changed
+  // Preload all 10 cabinet skin WebP assets once so mid-game skin switches have zero flash/stutter
+  useEffect(() => {
+    preloadCabinetSkins();
+  }, []);
+
+  // Persist active Cabinet Skin to localStorage without touching score, balls, or physics state
+  useEffect(() => {
+    saveCabinetSkinId(activeSkinId);
+  }, [activeSkinId]);
+
+  // Persist Neon Title & Neon Palette whenever changed; keep activeSkillIdRef locked to cabinet skill
   useEffect(() => {
     activeSkillIdRef.current = activeSkillId;
     saveCabinetCustomization({
       skillId: activeSkillId,
-      neonTitleId: activeNeonTitleId,
+      neonTitleId: activeNeonTitle.id,
       neonPaletteId: activeNeonPaletteId,
     });
-  }, [activeSkillId, activeNeonTitleId, activeNeonPaletteId]);
+  }, [activeSkillId, activeNeonTitle.id, activeNeonPaletteId]);
+
+  // Record each of the 10 unique mechanical cabinets in localStorage & sync Cabinet Sound Theme
+  useEffect(() => {
+    const cfg = CABINET_CONFIG_MAP[lockedCabinetId] ?? CABINET_CONFIG_MAP[1];
+    soundEngine.setCabinetSoundTheme(cfg.soundTheme);
+    const res = recordDiscoveredCabinet(lockedCabinetId);
+    setDiscoveredCabinets(res.list);
+    if (res.isNew && screenRef.current === 'gameplay') {
+      arcadeNotifyRef.current(
+        `ค้นพบตู้กลไกใหม่! ตู้ ${String(cfg.id).padStart(2, '0')} · ${cfg.englishName} (${res.list.length}/10)`
+      );
+    }
+  }, [lockedCabinetId]);
 
   // Keep refs synchronized
   useEffect(() => {
@@ -223,6 +315,10 @@ function PachinkoArcadeApp() {
   useEffect(() => {
     feverOverlayOpenRef.current = feverOverlayOpen;
   }, [feverOverlayOpen]);
+
+  useEffect(() => {
+    pendingFeverMinigameRef.current = pendingFeverMinigame;
+  }, [pendingFeverMinigame]);
 
   useEffect(() => {
     feverCycleCountRef.current = feverCycleCount;
@@ -257,6 +353,10 @@ function PachinkoArcadeApp() {
   }, [customModalTab]);
 
   useEffect(() => {
+    skinGalleryOpenRef.current = skinGalleryOpen;
+  }, [skinGalleryOpen]);
+
+  useEffect(() => {
     superFeverCelebrationOpenRef.current = superFeverCelebrationOpen;
   }, [superFeverCelebrationOpen]);
 
@@ -273,7 +373,9 @@ function PachinkoArcadeApp() {
       nextScreen: ScreenId,
       options?: { pushHistory?: boolean; pushBrowser?: boolean; clearHistory?: boolean }
     ) => {
-      if (nextScreen === 'fever' || nextScreen === 'freegame') return;
+      if (nextScreen === 'fever' || nextScreen === 'freegame' || nextScreen === 'super_fever') {
+        return;
+      }
       const current = screenRef.current;
       if (nextScreen === current) return;
 
@@ -312,12 +414,14 @@ function PachinkoArcadeApp() {
 
   const requestNavigate = useCallback(
     (nextScreen: ScreenId, isBackAction = false) => {
-      if (nextScreen === 'fever' || nextScreen === 'freegame') return;
+      if (nextScreen === 'fever' || nextScreen === 'freegame' || nextScreen === 'super_fever') {
+        return;
+      }
       const current = screenRef.current;
       if (nextScreen === current) return;
 
       if (current === 'gameplay' && nextScreen !== 'gameplay') {
-        if (feverOverlayOpenRef.current) return;
+        if (feverOverlayOpenRef.current || fiveGoddessOverlayOpenRef.current) return;
         const ballsMoving = activeBallsRef.current > 0;
         const isSettling =
           roundStateRef.current === 'WAITING_FOR_BALLS' || roundStateRef.current === 'SCORING';
@@ -366,6 +470,18 @@ function PachinkoArcadeApp() {
         return;
       }
 
+      if (skinGalleryOpenRef.current) {
+        setSkinGalleryOpen(false);
+        if (fromPopstate && typeof window !== 'undefined') {
+          try {
+            window.history.pushState({ pachinkoScreen: screenRef.current, guard: true }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
       if (superFeverCelebrationOpenRef.current) {
         setSuperFeverCelebration(null);
         if (fromPopstate && typeof window !== 'undefined') {
@@ -378,7 +494,7 @@ function PachinkoArcadeApp() {
         return;
       }
 
-      if (feverOverlayOpenRef.current) {
+      if (feverOverlayOpenRef.current || fiveGoddessOverlayOpenRef.current) {
         if (fromPopstate && typeof window !== 'undefined') {
           try {
             window.history.pushState({ pachinkoScreen: 'gameplay', guard: true }, '');
@@ -494,6 +610,7 @@ function PachinkoArcadeApp() {
       if (
         exitConfirmOpenRef.current ||
         customModalOpenRef.current ||
+        skinGalleryOpenRef.current ||
         superFeverCelebrationOpenRef.current ||
         backInterceptorRef.current !== null ||
         screenRef.current !== 'menu'
@@ -539,25 +656,125 @@ function PachinkoArcadeApp() {
     };
   }, [activeWorld]);
 
+  // Classic Event-Driven FIVE GODDESS FEVER System (5 Individual Bars -> Tier 1 FEVER ×2 -> Tier 2 SUPER FEVER ×3 -> Tier 3 OVERDRIVE ×5)
+  const fiveGoddessFever = useFiveGoddessFever({
+    active: screen === 'gameplay',
+    externalPaused:
+      submittingSession || feverOverlayOpen || customModalTab !== null || skinGalleryOpen,
+    onBonusPointsAwarded: (points, _label, tier) => {
+      if (points <= 0) return;
+      bonusRecordsRef.current = [
+        ...bonusRecordsRef.current,
+        {
+          type: tier >= 2 ? 'super_harmony' : 'bonus_lantern',
+          awardedPoints: points,
+          timestamp: Date.now(),
+        },
+      ];
+      setLiveSessionScore((s) => s + points);
+    },
+    onBonusBallsAwarded: (balls) => {
+      if (balls <= 0) return;
+      remainingBallsRef.current += balls;
+      setRemainingBalls((b) => b + balls);
+    },
+    onJackpotTriggered: () => {
+      setCelebrationSignal((c) => c + 1);
+      boardRef.current?.triggerJackpotBurst();
+    },
+    onStateChanged: (snap) => {
+      if (snap.state === 'FEVER_ACTIVE') {
+        arcadeBonusRef.current(22, 2, `FEVER · ×${snap.multiplier.toFixed(1)}`);
+      } else if (snap.state === 'SUPER_FEVER_ACTIVE') {
+        arcadeBonusRef.current(26, 3, `SUPER FEVER · ×${snap.multiplier.toFixed(1)}`);
+      } else if (snap.state === 'OVERDRIVE_ACTIVE') {
+        arcadeBonusRef.current(30, 4, `GODDESS OVERDRIVE · ×${snap.multiplier.toFixed(1)}`);
+      }
+    },
+  });
+
+  useEffect(() => {
+    fiveGoddessFeverStateRef.current = fiveGoddessFever.snapshot.state;
+    fiveGoddessOverlayOpenRef.current = fiveGoddessFever.isOverlayVisible;
+  }, [fiveGoddessFever.snapshot.state, fiveGoddessFever.isOverlayVisible]);
+
+  // Step-by-step sequencer: if 100% Mini-Game was queued while Five Goddess Fever was active,
+  // launch the Mini-Game cleanly ONLY AFTER Five Goddess Fever finishes and returns to IDLE.
+  useEffect(() => {
+    if (
+      screen !== 'gameplay' ||
+      !pendingFeverMinigame ||
+      feverOverlayOpen ||
+      fiveGoddessFever.snapshot.state !== 'IDLE' ||
+      fiveGoddessFever.isOverlayVisible ||
+      submittingSession ||
+      customModalTab !== null ||
+      skinGalleryOpen ||
+      exitConfirmModal !== null
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (
+        screenRef.current !== 'gameplay' ||
+        feverOverlayOpenRef.current ||
+        fiveGoddessFeverStateRef.current !== 'IDLE'
+      ) {
+        return;
+      }
+      pendingFeverMinigameRef.current = false;
+      setPendingFeverMinigame(false);
+      feverCountRef.current += 1;
+      feverOverlayOpenRef.current = true;
+      setCelebrationSignal((c) => c + 1);
+      boardRef.current?.triggerJackpotBurst();
+      setFeverGauge(100);
+      setStageDialogue(activeGoddess.dialogues.fever);
+      soundEngine.playFeverActivate();
+      arcadeStopRef.current();
+      setQueuedReleaseBalls(0);
+      setFeverOverlayOpen(true);
+    }, 360);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    screen,
+    pendingFeverMinigame,
+    feverOverlayOpen,
+    fiveGoddessFever.snapshot.state,
+    fiveGoddessFever.isOverlayVisible,
+    submittingSession,
+    customModalTab,
+    skinGalleryOpen,
+    exitConfirmModal,
+    activeGoddess.dialogues.fever,
+  ]);
+
   useEffect(() => {
     if (feverOverlayOpen) {
       soundEngine.startBgm('fever');
     } else if (screen === 'gameplay') {
-      if (gameMode === 'super_fever') soundEngine.startBgm('super_fever');
-      else if (gameMode === 'fever') soundEngine.startBgm('fever');
-      else soundEngine.startBgm('normal');
+      if (gameMode === 'super_fever' || fiveGoddessFever.snapshot.tier >= 2) {
+        soundEngine.startBgm('super_fever');
+      } else if (gameMode === 'fever' || fiveGoddessFever.snapshot.tier === 1) {
+        soundEngine.startBgm('fever');
+      } else {
+        soundEngine.startBgm('normal');
+      }
     } else if (screen === 'super_fever') {
       soundEngine.startBgm('super_fever');
     } else {
       soundEngine.stopBgm();
     }
-  }, [screen, gameMode, feverOverlayOpen]);
+  }, [screen, gameMode, feverOverlayOpen, fiveGoddessFever.snapshot.tier]);
 
   // Timed mode countdown (Character Chance, Fever, Super Fever)
   useEffect(() => {
     if (
       screen !== 'gameplay' ||
       customModalTab !== null ||
+      skinGalleryOpen ||
       superFeverCelebrationOpen ||
       feverOverlayOpen
     ) {
@@ -592,6 +809,7 @@ function PachinkoArcadeApp() {
   }, [
     screen,
     customModalTab,
+    skinGalleryOpen,
     superFeverCelebrationOpen,
     feverOverlayOpen,
     gameMode,
@@ -639,6 +857,7 @@ function PachinkoArcadeApp() {
         return {
           saved: !res.cloudError,
           duplicate: res.duplicate,
+          previousTotalPoints: res.previousTotalPoints,
           updatedTotalPoints: res.updatedProfile.totalPoints,
           error: res.cloudError,
         };
@@ -674,6 +893,7 @@ function PachinkoArcadeApp() {
       comboRef.current = 0;
       feverGaugeRef.current = 1;
       feverOverlayOpenRef.current = false;
+      pendingFeverMinigameRef.current = false;
       setGameMode('normal');
       setModeTimeLeft(0);
       setSessionScore(0);
@@ -683,6 +903,7 @@ function PachinkoArcadeApp() {
       setFeverGauge(1);
       setFeverCycleCount(0);
       setFeverOverlayOpen(false);
+      setPendingFeverMinigame(false);
       setRemainingBalls(config.startingBalls);
       setBallsLaunched(0);
       setActiveBalls(0);
@@ -697,10 +918,11 @@ function PachinkoArcadeApp() {
       setRoundState('LOCKED_READY');
       setStageDialogue(activeGoddess.dialogues.select);
       arcadeResetRef.current();
+      fiveGoddessFever.resetForNewRound(Date.now() & 0xffffffff);
 
       if (randomizeCabinet) {
-        // Strictly select a new random cabinet (1..10) ONLY when starting a new round after completion
-        setLockedCabinetId((prev) => selectRandomCabinetId(prev));
+        // Uniform random cabinet 1..10 (repeats allowed across rounds) + new round seed saved to localStorage
+        setRoundSession((prev) => startNewRandomRoundSession(prev));
       } else {
         boardRef.current?.resetBoard();
       }
@@ -791,10 +1013,14 @@ function PachinkoArcadeApp() {
     isPaused:
       submittingSession ||
       customModalTab !== null ||
+      skinGalleryOpen ||
       superFeverCelebrationOpen ||
-      feverOverlayOpen,
+      feverOverlayOpen ||
+      fiveGoddessFever.isOverlayVisible,
     canLaunch:
+      !skinGalleryOpen &&
       !feverOverlayOpen &&
+      !fiveGoddessFever.isOverlayVisible &&
       roundState !== 'WAITING_FOR_BALLS' &&
       roundState !== 'SCORING' &&
       roundState !== 'RESULT',
@@ -890,9 +1116,11 @@ function PachinkoArcadeApp() {
       screen !== 'gameplay' ||
       submittingSession ||
       customModalTab !== null ||
+      skinGalleryOpen ||
       exitConfirmModal !== null ||
       superFeverCelebrationOpen ||
       feverOverlayOpen ||
+      fiveGoddessFever.isOverlayVisible ||
       roundState === 'WAITING_FOR_BALLS' ||
       roundState === 'SCORING' ||
       roundState === 'RESULT'
@@ -925,9 +1153,11 @@ function PachinkoArcadeApp() {
     screen,
     submittingSession,
     customModalTab,
+    skinGalleryOpen,
     exitConfirmModal,
     superFeverCelebrationOpen,
     feverOverlayOpen,
+    fiveGoddessFever.isOverlayVisible,
     roundState,
     isBatchActive,
     releaseMode,
@@ -939,14 +1169,6 @@ function PachinkoArcadeApp() {
       setReleaseMode('scheduled');
     }
   }, [queuedReleaseBalls, releaseMode]);
-
-  const handleQuickCycleSkill = useCallback(() => {
-    soundEngine.ensureContext();
-    soundEngine.playUiClick();
-    const idx = CABINET_SKILLS.findIndex((s) => s.id === activeSkillId);
-    const next = CABINET_SKILLS[(idx + 1) % CABINET_SKILLS.length];
-    setActiveSkillId(next.id);
-  }, [activeSkillId]);
 
   const handleCycleNeonPalette = useCallback(() => {
     soundEngine.ensureContext();
@@ -965,25 +1187,15 @@ function PachinkoArcadeApp() {
           { type: 'super_harmony', awardedPoints: milestoneBonus, timestamp: Date.now() },
         ];
         setLiveSessionScore((s) => s + milestoneBonus);
-        arcadeNotifyRef.current(
-          `ทะลุเป้าหมายสูงสุด ซูเปอร์ฟีเวอร์! โบนัสพิเศษ +${milestoneBonus.toLocaleString()} แต้ม!`
-        );
       }
 
       setCelebrationSignal((c) => c + 1);
-      boardRef.current?.triggerJackpotBurst();
       setStageDialogue(activeGoddess.dialogues.victory);
       soundEngine.ensureContext();
-      soundEngine.playSuperFeverMaxCelebration();
-      soundEngine.speakCharacterLine(activeGoddess, activeGoddess.dialogues.victory);
-      setSuperFeverCelebration({
-        open: true,
-        achievedScore: achievedScore + milestoneBonus,
-        targetScore: superFeverMaxTarget,
-        bonusAwarded: milestoneBonus,
-      });
+      soundEngine.playBonusActivate();
+      setSuperFeverCelebration(null);
     },
-    [activeGoddess, superFeverMaxTarget]
+    [activeGoddess]
   );
 
   const trackSuperFeverScoreGain = useCallback(
@@ -1064,6 +1276,16 @@ function PachinkoArcadeApp() {
       setReactionTick((t) => t + 1);
       soundEngine.playGateHit(payload.gateType);
 
+      // Feed real gate hit into Five Goddess Fever State Machine (skipped while Mini-Game overlay is open)
+      if (!feverOverlayOpenRef.current) {
+        fiveGoddessFever.recordEvent({
+          eventId: `gate_${payload.ballId}_${now}_${feverEventSeqRef.current++}`,
+          kind: 'gate_hit',
+          gateType: payload.gateType,
+          basePoints: awardedPoints,
+        });
+      }
+
       const gateDistGain =
         payload.gateType === 'super'
           ? 30
@@ -1115,7 +1337,7 @@ function PachinkoArcadeApp() {
       feverGaugeRef.current = nextGauge;
       setFeverGauge(nextGauge);
 
-      // Mode Transitions driven by verified physics gate hits!
+      // Mode Transitions driven by verified physics gate hits (NEVER leave gameplay screen!)
       if (
         payload.gateType === 'super' &&
         (currentMode === 'fever' || currentMode === 'super_fever')
@@ -1136,7 +1358,6 @@ function PachinkoArcadeApp() {
           superFeverMaxTriggeredRef.current = false;
           setSuperFeverRunScore(0);
           setSuperFeverMaxAchieved(false);
-          commitScreenChange('super_fever');
         } else {
           trackSuperFeverScoreGain(awardedPoints);
         }
@@ -1147,9 +1368,16 @@ function PachinkoArcadeApp() {
         trackSuperFeverScoreGain(awardedPoints);
       }
 
-      // Fever Mode triggers STRICTLY ONLY when Fever Gauge reaches 100%!
-      // Board remains mounted with paused={true} so all flying steel balls freeze mid-air until the 1 mini-game completes.
-      if (nextGauge >= 100 && !feverOverlayOpenRef.current) {
+      // Fever 100% Mini-Game Sequencer: NEVER overlap with Five Goddess Fever!
+      // Step 1: If Five Goddess Fever is active, queue Mini-Game to trigger cleanly right after Fever returns to IDLE.
+      // Step 2: Otherwise pause board & open Mini-Game immediately.
+      if (nextGauge >= 100 && !feverOverlayOpenRef.current && !pendingFeverMinigameRef.current) {
+        if (fiveGoddessFeverStateRef.current !== 'IDLE' || fiveGoddessOverlayOpenRef.current) {
+          pendingFeverMinigameRef.current = true;
+          setPendingFeverMinigame(true);
+          setFeverGauge(100);
+          return;
+        }
         feverCountRef.current += 1;
         feverOverlayOpenRef.current = true;
         setCelebrationSignal((c) => c + 1);
@@ -1157,8 +1385,7 @@ function PachinkoArcadeApp() {
         setFeverGauge(100);
         setStageDialogue(activeGoddess.dialogues.fever);
         soundEngine.playFeverActivate();
-        soundEngine.speakCharacterLine(activeGoddess, activeGoddess.dialogues.fever);
-        arcadeStopRef.current('เกจฟีเวอร์ครบ 100%! พักลูกเหล็กชั่วคราวเพื่อเข้ามินิเกมฟีเวอร์');
+        arcadeStopRef.current();
         setQueuedReleaseBalls(0);
         setFeverOverlayOpen(true);
         return;
@@ -1197,41 +1424,12 @@ function PachinkoArcadeApp() {
     const nextCycle = feverCycleCountRef.current + 1;
     feverCycleCountRef.current = nextCycle;
     setFeverCycleCount(nextCycle);
-    // Resume frozen steel balls with automatic Fever ×3 board boost
+    // Resume frozen steel balls with automatic Fever ×3 board boost (no popup notification box)
     setGameMode('fever');
     setModeTimeLeft(config.feverDurationSec);
     arcadeBonusRef.current(config.feverDurationSec, 3, 'โหมดฟีเวอร์ ×3!');
     setRemainingBalls((b) => b + config.feverBonusBalls);
-    arcadeNotifyRef.current(
-      `กลับมาลุยต่อ! รับลูกเหล็กโบนัส +${config.feverBonusBalls} ลูก และเริ่มนับเกจฟีเวอร์ใหม่ที่ 1% (ระดับความยากรอบที่ ${nextCycle + 1})`
-    );
   }, [config.feverBonusBalls, config.feverDurationSec]);
-
-  const handleSuperHarmonyComplete = useCallback(
-    (awardedBonus: number) => {
-      if (awardedBonus > 0) {
-        bonusRecordsRef.current = [
-          ...bonusRecordsRef.current,
-          { type: 'super_harmony', awardedPoints: awardedBonus, timestamp: Date.now() },
-        ];
-        setLiveSessionScore((s) => s + awardedBonus);
-        const nextRunScore = superFeverRunScoreRef.current + awardedBonus;
-        superFeverRunScoreRef.current = nextRunScore;
-        setSuperFeverRunScore(nextRunScore);
-      }
-      soundEngine.playUiClick();
-      commitScreenChange('gameplay', { pushHistory: false });
-      if (
-        !superFeverMaxTriggeredRef.current &&
-        superFeverRunScoreRef.current >= superFeverMaxTarget
-      ) {
-        superFeverMaxTriggeredRef.current = true;
-        setSuperFeverMaxAchieved(true);
-        triggerSuperFeverGrandCelebration(superFeverRunScoreRef.current, true);
-      }
-    },
-    [superFeverMaxTarget, triggerSuperFeverGrandCelebration, commitScreenChange]
-  );
 
   const handleBallCollected = useCallback(
     (payload?: { ballId: number; channelId: string; channelLabel: string; points: number }) => {
@@ -1247,9 +1445,129 @@ function PachinkoArcadeApp() {
       }
       arcadeDistanceRef.current(payload.points > 0 ? 10 : 4);
       soundEngine.playCollectionChannel(payload.points);
+      fiveGoddessFever.recordEvent({
+        eventId: `collect_${payload.ballId}_${payload.channelId}_${feverEventSeqRef.current++}`,
+        kind: 'ball_collected',
+        basePoints: payload.points,
+      });
     },
-    [trackSuperFeverScoreGain]
+    [trackSuperFeverScoreGain, fiveGoddessFever.recordEvent]
   );
+
+  const handleObstacleScored = useCallback(
+    (event: ObstacleCollisionEvent & { awardedPoints: number }) => {
+      if (event.kind === 'bumper') {
+        soundEngine.playBumperHit(0.9);
+      } else if (event.kind === 'slingshot') {
+        soundEngine.playSlingshotHit();
+      } else if (event.kind === 'drop_target') {
+        soundEngine.playDropTargetHit(false);
+      } else if (event.kind === 'drop_bank_clear') {
+        soundEngine.playDropTargetHit(true);
+      } else if (event.kind === 'saucer') {
+        soundEngine.playSaucerCapture();
+      } else if (event.kind === 'jackpot_hole') {
+        soundEngine.playJackpotHole();
+      } else if (event.kind === 'stand_up_target' || event.kind === 'moving_target') {
+        soundEngine.playDropTargetHit(false);
+      } else if (event.kind === 'ramp') {
+        soundEngine.playMechanicalHit(false, 0.75);
+      }
+
+      if (event.awardedPoints > 0) {
+        bonusRecordsRef.current = [
+          ...bonusRecordsRef.current,
+          { type: 'bonus_lantern', awardedPoints: event.awardedPoints, timestamp: Date.now() },
+        ];
+        setLiveSessionScore((s) => s + event.awardedPoints);
+        trackSuperFeverScoreGain(event.awardedPoints);
+        if (
+          event.kind === 'drop_bank_clear' ||
+          event.kind === 'jackpot_hole' ||
+          event.kind === 'saucer'
+        ) {
+          arcadeNotifyRef.current(`${event.label} +${event.awardedPoints.toLocaleString()} แต้ม!`);
+        }
+      }
+
+      const now = performance.now();
+      if (now - lastCollisionDistanceAtRef.current >= 280) {
+        lastCollisionDistanceAtRef.current = now;
+        arcadeDistanceRef.current(event.kind === 'jackpot_hole' || event.kind === 'drop_bank_clear' ? 12 : 3);
+      }
+      fiveGoddessFever.recordEvent({
+        eventId: `obs_${event.kind}_${Math.round(now)}_${feverEventSeqRef.current++}`,
+        kind: 'obstacle_hit',
+        basePoints: event.awardedPoints,
+        intensity: event.kind === 'jackpot_hole' || event.kind === 'drop_bank_clear' ? 1.8 : 1,
+      });
+    },
+    [trackSuperFeverScoreGain, fiveGoddessFever.recordEvent]
+  );
+
+  const handleSpinnerScored = useCallback(
+    (payload: { label: string; points: number; intensity: number }) => {
+      soundEngine.playWindmillHit(Math.max(5, payload.intensity * 11));
+      if (payload.points > 0) {
+        bonusRecordsRef.current = [
+          ...bonusRecordsRef.current,
+          { type: 'bonus_lantern', awardedPoints: payload.points, timestamp: Date.now() },
+        ];
+        setLiveSessionScore((s) => s + payload.points);
+        trackSuperFeverScoreGain(payload.points);
+      }
+      const now = performance.now();
+      if (now - lastCollisionDistanceAtRef.current >= 320) {
+        lastCollisionDistanceAtRef.current = now;
+        arcadeDistanceRef.current(2);
+      }
+      fiveGoddessFever.recordEvent({
+        eventId: `spin_${Math.round(now)}_${feverEventSeqRef.current++}`,
+        kind: 'spinner_hit',
+        basePoints: payload.points,
+        intensity: payload.intensity,
+      });
+    },
+    [trackSuperFeverScoreGain, fiveGoddessFever.recordEvent]
+  );
+
+  const handleBonusEvent = useCallback(
+    (event: BonusRewardEvent) => {
+      if (event.type === 'multiball_start') {
+        soundEngine.playMultiballStart();
+      } else if (event.type === 'jackpot_start' || event.type === 'mission_complete') {
+        soundEngine.playJackpotHole();
+      } else if (event.type === 'ball_save_triggered') {
+        soundEngine.playBallSave();
+      }
+
+      if (event.refundBall) {
+        remainingBallsRef.current += 1;
+        setRemainingBalls(remainingBallsRef.current);
+      }
+      if (event.rewardPoints > 0) {
+        bonusRecordsRef.current = [
+          ...bonusRecordsRef.current,
+          { type: 'super_harmony', awardedPoints: event.rewardPoints, timestamp: Date.now() },
+        ];
+        setLiveSessionScore((s) => s + event.rewardPoints);
+        trackSuperFeverScoreGain(event.rewardPoints);
+      }
+      arcadeNotifyRef.current(`${event.title} · ${event.subtitle}`);
+      fiveGoddessFever.recordEvent({
+        eventId: `bonus_${event.type}_${Date.now()}_${feverEventSeqRef.current++}`,
+        kind: 'bonus_hit',
+        basePoints: event.rewardPoints,
+      });
+    },
+    [trackSuperFeverScoreGain, fiveGoddessFever.recordEvent]
+  );
+
+  const handleNovelLineChanged = useCallback(() => {
+    setAnnouncements((prev) =>
+      appendQueuedAnnouncement(prev, '✦ คลังนิยายมีข้อความใหม่')
+    );
+  }, []);
 
   // Step 1 of End-of-Round: Stop new launches immediately & wait until EVERY ball settles in a final channel/gate!
   const handleFinishSession = useCallback(() => {
@@ -1373,6 +1691,7 @@ function PachinkoArcadeApp() {
       neonPalette={activeNeonPalette}
       intensity={effectiveLightIntensity}
       reducedMotion={audioSettings.reducedMotion}
+      qualityPreset={audioSettings.qualityPreset ?? 'auto'}
       celebrationSignal={celebrationSignal}
     >
       {/* Strict 3-Zone Top Bar Contract (Thai) with Top-Left Back Button & Safe Area Support */}
@@ -1548,6 +1867,7 @@ function PachinkoArcadeApp() {
             boardRef={boardRef}
             arcade={arcade}
             lockedCabinetId={lockedCabinetId}
+            discoveredCabinets={discoveredCabinets}
             roundState={roundState}
             ledgerSnapshot={ledgerSnapshot}
             character={activeGoddess}
@@ -1555,6 +1875,7 @@ function PachinkoArcadeApp() {
             activeSkill={activeSkill}
             activeNeonTitle={activeNeonTitle}
             activeNeonPalette={activeNeonPalette}
+            activeSkin={activeSkin}
             config={config}
             gameMode={gameMode}
             liveSessionScore={liveSessionScore}
@@ -1579,14 +1900,15 @@ function PachinkoArcadeApp() {
             paused={
               submittingSession ||
               customModalTab !== null ||
+              skinGalleryOpen ||
               superFeverCelebrationOpen ||
-              feverOverlayOpen
+              feverOverlayOpen ||
+              fiveGoddessFever.isOverlayVisible
             }
-            controlsLocked={exitConfirmModal !== null}
+            controlsLocked={exitConfirmModal !== null || skinGalleryOpen}
             onRegisterBackInterceptor={registerBackInterceptor}
             muted={audioSettings.muted}
             audioSettings={audioSettings}
-            unlockedCharacterIds={profile.unlockedCharacters}
             reactionTick={reactionTick}
             lastHitGateType={lastHitGateType}
             lightingIntensity={effectiveLightIntensity}
@@ -1594,9 +1916,6 @@ function PachinkoArcadeApp() {
               soundEngine.ensureContext();
               soundEngine.playUiClick();
               setActiveWorld(w);
-            }}
-            onQuickSelectCharacter={(id) => {
-              void handleSelectCharacter(id);
             }}
             onUpdateAudioSettings={setAudioSettings}
             onOpenTitlePicker={() => {
@@ -1609,7 +1928,11 @@ function PachinkoArcadeApp() {
               soundEngine.playUiClick();
               setCustomModalTab('skills');
             }}
-            onQuickCycleSkill={handleQuickCycleSkill}
+            onOpenSkinGallery={() => {
+              soundEngine.ensureContext();
+              soundEngine.playUiClick();
+              setSkinGalleryOpen(true);
+            }}
             onCycleNeonPalette={handleCycleNeonPalette}
             onPowerChange={setLaunchPower}
             onLaunch={() => {
@@ -1632,6 +1955,14 @@ function PachinkoArcadeApp() {
                 lastCollisionDistanceAtRef.current = now;
                 arcadeDistanceRef.current(1);
               }
+              if (now - lastFeverPinChargeAtRef.current >= 180) {
+                lastFeverPinChargeAtRef.current = now;
+                fiveGoddessFever.recordEvent({
+                  eventId: `pin_${Math.round(now)}_${feverEventSeqRef.current++}`,
+                  kind: 'pin_hit',
+                  intensity: Math.min(1.5, Math.max(0.6, speed / 8)),
+                });
+              }
             }}
             onWindmillCollision={(speed) => {
               soundEngine.playWindmillHit(speed);
@@ -1639,6 +1970,14 @@ function PachinkoArcadeApp() {
               if (now - lastCollisionDistanceAtRef.current >= 400) {
                 lastCollisionDistanceAtRef.current = now;
                 arcadeDistanceRef.current(2);
+              }
+              if (now - lastFeverMechChargeAtRef.current >= 180) {
+                lastFeverMechChargeAtRef.current = now;
+                fiveGoddessFever.recordEvent({
+                  eventId: `wm_${Math.round(now)}_${feverEventSeqRef.current++}`,
+                  kind: 'windmill_hit',
+                  intensity: Math.min(1.5, Math.max(0.7, speed / 7)),
+                });
               }
             }}
             onMechanicalCollision={({ isSpringOrKicker, intensity }) => {
@@ -1648,12 +1987,30 @@ function PachinkoArcadeApp() {
                 lastCollisionDistanceAtRef.current = now;
                 arcadeDistanceRef.current(isSpringOrKicker ? 3 : 1);
               }
+              if (now - lastFeverMechChargeAtRef.current >= 160) {
+                lastFeverMechChargeAtRef.current = now;
+                fiveGoddessFever.recordEvent({
+                  eventId: `mech_${Math.round(now)}_${feverEventSeqRef.current++}`,
+                  kind: 'mechanical_hit',
+                  intensity: isSpringOrKicker ? Math.max(1.2, intensity) : intensity,
+                });
+              }
             }}
             onElectricArc={(intensity) => soundEngine.playElectricArc(intensity)}
             onBallCollected={handleBallCollected}
             onActiveBallCountChange={setActiveBalls}
             onLedgerUpdated={setLedgerSnapshot}
+            roundSession={roundSession}
+            bonusSnapshot={bonusSnapshot}
+            announcements={announcements}
+            onNovelLineChanged={handleNovelLineChanged}
+            onObstacleScored={handleObstacleScored}
+            onSpinnerScored={handleSpinnerScored}
+            onBonusEvent={handleBonusEvent}
+            onBonusSnapshotUpdated={setBonusSnapshot}
             onFinishSession={handleFinishSession}
+            fiveGoddessFeverSnapshot={fiveGoddessFever.snapshot}
+            pendingFeverMinigame={pendingFeverMinigame}
             onToggleMute={() =>
               setAudioSettings((s) => ({ ...s, muted: !s.muted }))
             }
@@ -1696,10 +2053,29 @@ function PachinkoArcadeApp() {
             onStartPlay={handleStartPlay}
           />
         ) : screen === 'super_fever' ? (
-          <SuperFeverScreen
-            bonusBalls={config.superFeverBonusBalls}
-            durationSec={config.superFeverDurationSec}
-            onCompleteHarmony={handleSuperHarmonyComplete}
+          <MainMenuScreen
+            profile={profile}
+            config={config}
+            activeWorld={activeWorld}
+            activeNeonPalette={activeNeonPalette}
+            isAdmin={isAdmin}
+            onNavigate={(s) => {
+              soundEngine.ensureContext();
+              soundEngine.playUiClick();
+              requestNavigate(s);
+            }}
+            onQuickSelectGoddess={(id) => void handleSelectCharacter(id)}
+            onSelectWorld={(w) => {
+              soundEngine.ensureContext();
+              soundEngine.playUiClick();
+              setActiveWorld(w);
+            }}
+            onSelectNeonPalette={(palId) => {
+              soundEngine.ensureContext();
+              soundEngine.playUiClick();
+              setActiveNeonPaletteId(palId);
+            }}
+            onStartPlay={handleStartPlay}
           />
         ) : screen === 'results' ? (
           <ResultsScreen
@@ -1778,7 +2154,7 @@ function PachinkoArcadeApp() {
         )}
       </div>
 
-      {/* Fever 100%-Only Full-Screen Overlay (Pauses Flying Steel Balls Until 1 Mini-Game Completes) */}
+      {/* Fever 100%-Only Full-Screen Overlay (6 Mini-Games Exclusively Here — Single Play Only When Gauge Hits 100%) */}
       {feverOverlayOpen && screen === 'gameplay' && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-[#06030f]">
           <FeverStageScreen
@@ -1792,11 +2168,11 @@ function PachinkoArcadeApp() {
             initialHistory={freeGameHistory}
             historyLoading={false}
             scoreInterface={freeGameScoreInterface}
+            audioSettings={audioSettings}
+            onToggleMute={() => setAudioSettings((s) => ({ ...s, muted: !s.muted }))}
+            onUpdateAudioSettings={setAudioSettings}
             onContinueToBoard={handleExitFeverOverlay}
-            onBackToMenu={() => {
-              handleExitFeverOverlay();
-              commitScreenChange('menu', { clearHistory: true });
-            }}
+            onBackToMenu={handleExitFeverOverlay}
           />
         </div>
       )}
@@ -1903,37 +2279,20 @@ function PachinkoArcadeApp() {
         </div>
       )}
 
-      {/* Grand Super Fever Max-Score Target Celebration Overlay */}
-      {superFeverCelebration && (
-        <SuperFeverMaxCelebration
-          open={superFeverCelebration.open}
-          character={activeGoddess}
-          achievedScore={superFeverCelebration.achievedScore}
-          targetScore={superFeverCelebration.targetScore}
-          bonusAwarded={superFeverCelebration.bonusAwarded}
-          reducedMotion={audioSettings.reducedMotion}
-          onClose={() => {
-            soundEngine.playUiClick();
-            setSuperFeverCelebration(null);
-          }}
-        />
-      )}
-
-      {/* 30 Neon Sign Titles & 10 Cabinet Skills Picker Modal */}
+      {/* 30 Unlockable Titles & 10 Locked Cabinet Skills Modal */}
       {customModalTab !== null && (
         <CabinetCustomizationModal
           initialTab={customModalTab}
-          activeTitleId={activeNeonTitleId}
+          activeTitleId={activeNeonTitle.id}
           activeSkillId={activeSkillId}
+          lockedCabinetId={lockedCabinetId}
+          unlockStats={titleUnlockStats}
           onSelectTitle={(titleId) => {
+            const candidate = NEON_TITLE_MAP[titleId];
+            if (!candidate || !evaluateTitleUnlock(candidate, titleUnlockStats).unlocked) return;
             soundEngine.ensureContext();
             soundEngine.playUiClick();
             setActiveNeonTitleId(titleId);
-          }}
-          onSelectSkill={(skillId) => {
-            soundEngine.ensureContext();
-            soundEngine.playCharacterSelect();
-            setActiveSkillId(skillId);
           }}
           onClose={() => {
             soundEngine.playUiClick();
@@ -1941,15 +2300,53 @@ function PachinkoArcadeApp() {
           }}
         />
       )}
-      {/* Mobile-Only Special Up/Down Scroll Tab + 2 Quick Burst Fire Buttons (hidden on Tablet/Desktop md+) */}
+
+      {/* 10 Official Cabinet Skin Gallery Modal (Instant Switch Without Resetting Gameplay) */}
+      {skinGalleryOpen && (
+        <CabinetSkinGalleryModal
+          activeSkinId={activeSkinId}
+          character={activeGoddess}
+          lockedCabinet={lockedCabinetConfig}
+          activeSkill={activeSkill}
+          onSelectSkin={(skinId) => {
+            soundEngine.ensureContext();
+            soundEngine.playUiClick();
+            setActiveSkinId(skinId);
+          }}
+          onClose={() => {
+            soundEngine.ensureContext();
+            soundEngine.playUiClick();
+            setSkinGalleryOpen(false);
+          }}
+        />
+      )}
+
+      {/* Classic Five Goddess Fever Overlay (Tier 1 FEVER ×2 -> Tier 2 SUPER FEVER ×3 -> Tier 3 OVERDRIVE ×5) */}
+      <FiveGoddessFeverOverlay
+        visible={screen === 'gameplay' && !feverOverlayOpen && fiveGoddessFever.isOverlayVisible}
+        snapshot={fiveGoddessFever.snapshot}
+        muted={audioSettings.muted}
+        reducedMotion={audioSettings.reducedMotion}
+        onToggleSelectGoddess={(elementId) => {
+          fiveGoddessFever.toggleSelectGoddess(elementId);
+        }}
+        onConfirmSelection={fiveGoddessFever.confirmGoddessSelection}
+        onSkipAnimation={fiveGoddessFever.skipAnimation}
+        onTogglePause={fiveGoddessFever.togglePause}
+        onToggleMute={() => setAudioSettings((s) => ({ ...s, muted: !s.muted }))}
+      />
+
+      {/* Mobile & PC Right-Edge Scroll Tab + 2 Quick Burst Fire Buttons */}
       <MobileScrollTab
         neonPalette={activeNeonPalette}
         reducedMotion={audioSettings.reducedMotion}
         routeKey={screen}
         hidden={
           feverOverlayOpen ||
+          fiveGoddessFever.isOverlayVisible ||
           exitConfirmModal !== null ||
           customModalTab !== null ||
+          skinGalleryOpen ||
           superFeverCelebrationOpen
         }
         gameplayFireControls={

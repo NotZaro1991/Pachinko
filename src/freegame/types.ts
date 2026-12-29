@@ -46,6 +46,7 @@ export interface FreeGameHistoryRecord {
 export interface FreeGameScoreAwardResult {
   saved: boolean;
   duplicate?: boolean;
+  previousTotalPoints: number;
   updatedTotalPoints: number;
   error?: string;
 }
@@ -60,71 +61,80 @@ export interface MiniGameModuleProps {
   onComplete: (outcome: FreeGameOutcome) => void;
 }
 
-export const FREE_GAME_MAX_POINTS_PER_ROUND = 1500;
+export const FREE_GAME_MAX_REWARD_MAP: Record<FreeGameId, number> = {
+  lucky_card: 800,
+  mini_slot: 1200,
+  mystery_box: 750,
+  lucky_fishing: 1200,
+  lucky_wheel: 1000,
+  perfect_stop: 800,
+};
+
+export const FREE_GAME_MAX_POINTS_PER_ROUND = 1200;
 
 export const FREE_GAMES_CATALOG: FreeGameDefinition[] = [
   {
     id: 'lucky_card',
-    code: 'มินิเกม 01',
-    englishName: 'ไพ่นำโชคเทพธิดา',
+    code: 'มินิเกมที่ 1',
+    englishName: 'LUCKY 3 CARDS',
     thaiName: 'ไพ่นำโชค 3 ใบ',
     shortRule: 'เลือกไพ่ภาพสาวอนิเมะแบบสุ่ม 1 ใบจาก 3 ใบ ลุ้นรับแต้มพิเศษทันที',
-    howToPlay: 'ภาพสาวอนิเมะบนไพ่ 3 ใบจะสุ่มเปลี่ยนไปเรื่อยๆ แตะเลือก 1 ใบเพื่อลุ้นไพ่ทองคำสูงสุด +800 แต้ม',
+    howToPlay: 'เลือกเปิดไพ่คว่ำหน้า 1 ใบจาก 3 ใบ ลุ้นการ์ดเทพธิดาอนิเมะระดับ JACKPOT สูงสุด +800 แต้ม',
     maxReward: 800,
-    accentColor: '#c084fc',
-    secondaryColor: '#38bdf8',
-  },
-  {
-    id: 'mini_slot',
-    code: 'มินิเกม 02',
-    englishName: 'สล็อตผลไม้นีออน',
-    thaiName: 'สล็อตผลไม้นีออน 3 วงล้อ',
-    shortRule: 'หมุนสล็อตไอคอนผลไม้นีออน กล้วย ส้ม แอปเปิล มะพร้าว ทุเรียน และ 777 พร้อมตารางอัตราส่วน',
-    howToPlay: 'กดปุ่มหมุนสล็อต 3 วงล้อ สัญลักษณ์แต่ละชนิดมีโอกาสออกต่างกัน เรียง 777 รับสูงสุด +1,200 แต้ม',
-    maxReward: 1200,
-    accentColor: '#fbbf24',
+    accentColor: '#f472b6',
     secondaryColor: '#a855f7',
   },
   {
+    id: 'mini_slot',
+    code: 'มินิเกมที่ 2',
+    englishName: 'NEON FRUIT SLOT',
+    thaiName: 'สล็อตผลไม้นีออน 3 วงล้อ',
+    shortRule: 'หมุนสล็อตไอคอนผลไม้นีออน กล้วย ส้ม แอปเปิล มะพร้าว ทุเรียน และ 777 พร้อมตารางอัตราส่วน',
+    howToPlay: 'กด SPIN หมุนสล็อต 3 วงล้อ เรียง 777 ครบ 3 ช่องรับทันที +1,200 แต้ม',
+    maxReward: 1200,
+    accentColor: '#fbbf24',
+    secondaryColor: '#ec4899',
+  },
+  {
     id: 'mystery_box',
-    code: 'มินิเกม 03',
-    englishName: 'กล่องสมบัติปริศนา',
+    code: 'มินิเกมที่ 3',
+    englishName: 'MYSTERY TREASURE BOX',
     thaiName: 'กล่องสมบัติปริศนา',
     shortRule: 'เปิดกล่องปริศนา 1 ใน 4 ใบ ลุ้นขุมทรัพย์ทองคำ',
-    howToPlay: 'เลือกเปิดหีบสมบัติ 1 กล่องจาก 4 กล่อง ระบบจะเปิดเผยรางวัลของทุกกล่องให้ดูอย่างโปร่งใส',
+    howToPlay: 'เลือกเปิดหีบสมบัติ 1 กล่องจาก 4 สี (ทอง น้ำเงิน ม่วง เขียว) ลุ้นกล่องเพชรสูงสุด +750 แต้ม',
     maxReward: 750,
     accentColor: '#38bdf8',
-    secondaryColor: '#fbbf24',
+    secondaryColor: '#a855f7',
   },
   {
     id: 'lucky_fishing',
-    code: 'มินิเกม 04',
-    englishName: 'ตกปลาคาร์ปนีออน',
+    code: 'มินิเกมที่ 4',
+    englishName: 'NEON KOI FISHING',
     thaiName: 'ตกปลาคาร์ปนีออน',
     shortRule: 'เล็งจังหวะเหวี่ยงเบ็ด 5 ครั้ง ตกปลาทองและปลามังกร',
-    howToPlay: 'กดปุ่มเหวี่ยงเบ็ดหรือคลิกบนบ่อเพื่อปล่อยเบ็ดจับปลาที่ว่ายผ่าน ปลาทองให้คะแนนสูงสุด (+250/ตัว)',
+    howToPlay: 'เหวี่ยงเบ็ด 5 ครั้งต่อรอบ ลุ้นตกปลาคาร์ปหายาก (+200) และปลามังกร (+400) รวมสูงสุด +1,200 แต้ม',
     maxReward: 1200,
     accentColor: '#22d3ee',
     secondaryColor: '#3b82f6',
   },
   {
     id: 'lucky_wheel',
-    code: 'มินิเกม 05',
-    englishName: 'วงล้อโบนัสนีออน',
+    code: 'มินิเกมที่ 5',
+    englishName: 'NEON BONUS WHEEL',
     thaiName: 'วงล้อโบนัสนีออน',
     shortRule: 'หมุนวงล้อโบนัส 8 ช่อง ลุ้นแจ็กพอต +1,000 แต้ม',
-    howToPlay: 'กดปุ่มหมุนวงล้อ วงล้อจะหมุนและชะลอหยุดตรงช่องรางวัลจริงตามเข็มชี้ด้านบน',
+    howToPlay: 'กด SPIN หมุนวงล้อ 8 ช่อง ชะลอหยุดตรงช่องจริงตามเข็มชี้ ลุ้น JACKPOT +1,000 แต้ม',
     maxReward: 1000,
-    accentColor: '#a855f7',
+    accentColor: '#c084fc',
     secondaryColor: '#fbbf24',
   },
   {
     id: 'perfect_stop',
-    code: 'มินิเกม 06',
-    englishName: 'จับจังหวะหยุดเป๊ะ',
+    code: 'มินิเกมที่ 6',
+    englishName: 'PERFECT TIMING STOP',
     thaiName: 'จับจังหวะหยุดเป๊ะ',
     shortRule: 'กดหยุดแถบแสงให้ตรงเป้าทองกลางจอ',
-    howToPlay: 'กดเริ่มเพื่อให้แถบแสงวิ่ง จากนั้นกดหยุดให้ใกล้โซนทองตรงกลางมากที่สุด',
+    howToPlay: 'กด STOP หรือแป้นเว้นวรรค หยุดแถบแสงให้ตรงดาวทองกลางจอระดับ PERFECT รับ +800 แต้ม',
     maxReward: 800,
     accentColor: '#fbbf24',
     secondaryColor: '#22d3ee',

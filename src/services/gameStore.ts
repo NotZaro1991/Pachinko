@@ -13,7 +13,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { DEFAULT_GAME_CONFIG, FIVE_GODDESSES } from '../data/characters';
 import {
-  FREE_GAME_MAX_POINTS_PER_ROUND,
+  FREE_GAME_MAX_REWARD_MAP,
   type FreeGameHistoryRecord,
   type FreeGameId,
   type FreeGameOutcome,
@@ -156,9 +156,17 @@ export function loadAudioSettings(): AudioSettings {
         muted: false,
         lightingIntensity: 1,
         reducedMotion: false,
+        qualityPreset: 'auto',
       };
     }
     const parsed = JSON.parse(raw) as Partial<AudioSettings>;
+    const validQuality =
+      parsed.qualityPreset === 'high' ||
+      parsed.qualityPreset === 'medium' ||
+      parsed.qualityPreset === 'low' ||
+      parsed.qualityPreset === 'auto'
+        ? parsed.qualityPreset
+        : 'auto';
     return {
       musicVolume: typeof parsed.musicVolume === 'number' ? parsed.musicVolume : 0.45,
       sfxVolume: typeof parsed.sfxVolume === 'number' ? parsed.sfxVolume : 0.75,
@@ -168,6 +176,7 @@ export function loadAudioSettings(): AudioSettings {
       lightingIntensity:
         typeof parsed.lightingIntensity === 'number' ? parsed.lightingIntensity : 1,
       reducedMotion: Boolean(parsed.reducedMotion),
+      qualityPreset: validQuality,
     };
   } catch {
     return {
@@ -178,6 +187,7 @@ export function loadAudioSettings(): AudioSettings {
       muted: false,
       lightingIntensity: 1,
       reducedMotion: false,
+      qualityPreset: 'auto',
     };
   }
 }
@@ -545,18 +555,18 @@ export async function recordFreeGameReward(params: {
   config: GameConfig;
 }): Promise<{
   updatedProfile: PlayerProfile;
+  previousTotalPoints: number;
   record: FreeGameHistoryRecord;
   duplicate: boolean;
   cloudError?: string;
 }> {
   const { profile, outcome, config } = params;
+  const previousTotalPoints = profile.totalPoints;
   const safeRoundId = outcome.roundId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
-  const safePoints = Math.max(
-    0,
-    Math.min(FREE_GAME_MAX_POINTS_PER_ROUND, Math.round(outcome.points))
-  );
+  const perGameCap = FREE_GAME_MAX_REWARD_MAP[outcome.gameId] ?? 800;
+  const safePoints = Math.max(0, Math.min(perGameCap, Math.round(outcome.points)));
   const createdAtMs = outcome.createdAtMs > 0 ? outcome.createdAtMs : Date.now();
-  const safeTitle = outcome.gameTitle.trim().slice(0, 80) || 'Fever Mini-Game';
+  const safeTitle = outcome.gameTitle.trim().slice(0, 80) || 'Neon Mini-Game';
   const safeSummary = outcome.summary.trim().slice(0, 140) || 'รับแต้มโบนัสสำเร็จ';
 
   const record: FreeGameHistoryRecord = {
@@ -578,7 +588,7 @@ export async function recordFreeGameReward(params: {
     processedFreeGameRoundIds.has(safeRoundId) ||
     existingGuestHistory.some((h) => h.roundId === safeRoundId)
   ) {
-    return { updatedProfile: profile, record, duplicate: true };
+    return { updatedProfile: profile, previousTotalPoints, record, duplicate: true };
   }
   processedFreeGameRoundIds.add(safeRoundId);
 
@@ -600,5 +610,5 @@ export async function recordFreeGameReward(params: {
 
   saveGuestProfile(updatedProfile);
   saveGuestFreeGameHistory([record, ...existingGuestHistory]);
-  return { updatedProfile, record, duplicate: false };
+  return { updatedProfile, previousTotalPoints, record, duplicate: false };
 }

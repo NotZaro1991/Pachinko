@@ -26,7 +26,8 @@ export interface MechanicalRuntimeObject {
   state: MechanicalRuntimeState;
   compression: number; // 0..1 spring compression amount
   flash: number; // 0..1 collision flash
-  openRatio: number; // 0..1 for gate_toggle
+  openRatio: number; // 0..1 for gate_toggle / timed_gate / impact_gate
+  impactOpenTimer: number; // seconds remaining open for impact_gate
   trail: Array<{ x: number; y: number }>;
 }
 
@@ -131,6 +132,7 @@ export class MechanicalMovementEngine {
         compression: 0,
         flash: 0,
         openRatio: 0,
+        impactOpenTimer: 0,
         trail: [],
       };
       this.objects.push(runtime);
@@ -171,7 +173,14 @@ export class MechanicalMovementEngine {
   public overlapsSweepEnvelope(x: number, y: number, clearancePadding: number): boolean {
     for (const obj of this.objects) {
       const c = obj.config;
-      if (c.kind === 'horizontal_slide' || c.kind === 'moving_bridge' || c.kind === 'gate_toggle') {
+      if (
+        c.kind === 'horizontal_slide' ||
+        c.kind === 'moving_bridge' ||
+        c.kind === 'moving_divider' ||
+        c.kind === 'gate_toggle' ||
+        c.kind === 'timed_gate' ||
+        c.kind === 'impact_gate'
+      ) {
         const halfW = c.width / 2 + c.movementLimit + clearancePadding;
         const halfH = c.height / 2 + clearancePadding + 10;
         if (Math.abs(x - c.x) < halfW && Math.abs(y - c.y) < halfH) {
@@ -251,8 +260,15 @@ export class MechanicalMovementEngine {
       impulseX = tx * whip + nx * 2.4;
       impulseY = ty * whip + ny * 1.8 - 1.2;
       energyIntensity = 0.82;
+    } else if (c.kind === 'impact_gate') {
+      mech.impactOpenTimer = 1.9;
+      mech.state = 'OPEN';
+      const power = c.kickImpulse ?? 5.5;
+      impulseX = nx * power + mech.vx * 0.8;
+      impulseY = ny * power - 1.4;
+      energyIntensity = 0.82;
     } else {
-      // Sliding rails, moving platforms, bridges, pivots, gates transfer real kinematic velocity
+      // Sliding rails, moving platforms, bridges, dividers, pivots, timed gates transfer real kinematic velocity
       impulseX = mech.vx * 1.35 + nx * 1.6;
       impulseY = mech.vy * 1.35 + ny * 1.2 - 0.8;
       energyIntensity = 0.55;
@@ -300,7 +316,11 @@ export class MechanicalMovementEngine {
       let targetY = c.y;
       let targetRot = c.baseAngle;
 
-      if (c.kind === 'horizontal_slide' || c.kind === 'moving_bridge') {
+      if (
+        c.kind === 'horizontal_slide' ||
+        c.kind === 'moving_bridge' ||
+        c.kind === 'moving_divider'
+      ) {
         const offset = Math.sin(this.elapsedSec * c.speed + c.phase) * c.movementLimit;
         targetX = c.x + offset;
         obj.state = this.safeParking ? 'SAFE_PARKED' : 'MOVING';
@@ -308,7 +328,7 @@ export class MechanicalMovementEngine {
         const offset = Math.sin(this.elapsedSec * c.speed + c.phase) * c.movementLimit;
         targetY = c.y + offset;
         obj.state = this.safeParking ? 'SAFE_PARKED' : 'MOVING';
-      } else if (c.kind === 'gate_toggle') {
+      } else if (c.kind === 'gate_toggle' || c.kind === 'timed_gate') {
         // Timed smooth open/close cycle (0 = closed, 1 = open shifted outward)
         const wave = 0.5 + 0.5 * Math.sin(this.elapsedSec * c.speed + c.phase);
         const eased = wave * wave * (3 - 2 * wave);
@@ -316,6 +336,16 @@ export class MechanicalMovementEngine {
         const dir = c.x < 260 ? -1 : c.x > 260 ? 1 : 1;
         targetX = c.x + dir * eased * c.movementLimit;
         obj.state = this.safeParking ? 'SAFE_PARKED' : eased > 0.55 ? 'OPEN' : 'CLOSED';
+      } else if (c.kind === 'impact_gate') {
+        if (obj.impactOpenTimer > 0) {
+          obj.impactOpenTimer = Math.max(0, obj.impactOpenTimer - dtSec);
+          obj.openRatio = Math.min(1, obj.openRatio + dtSec * 5.2);
+        } else {
+          obj.openRatio = Math.max(0, obj.openRatio - dtSec * 2.2);
+        }
+        const dir = c.x < 260 ? -1 : 1;
+        targetX = c.x + dir * obj.openRatio * c.movementLimit;
+        obj.state = this.safeParking ? 'SAFE_PARKED' : obj.openRatio > 0.45 ? 'OPEN' : 'CLOSED';
       } else if (c.kind === 'rotation') {
         targetRot = c.baseAngle + this.elapsedSec * c.speed + c.phase;
         obj.state = this.safeParking ? 'SAFE_PARKED' : 'MOVING';
@@ -424,7 +454,11 @@ export class MechanicalMovementEngine {
    * Renders magnetic energy rings and all kinematic mechanical components with
    * sliding light trails, rotating energy halos, spring compression glow, and metallic sheen.
    */
-  public render(ctx: CanvasRenderingContext2D, lightingIntensity: number): void {
+  public render(
+    ctx: CanvasRenderingContext2D,
+    lightingIntensity: number,
+    useShadowGlow = true
+  ): void {
     // 1. Magnetic Loop Energy Rings (rendered beneath balls & rails)
     for (const field of this.magneticFields) {
       const pulse = 0.72 + 0.28 * Math.sin(this.elapsedSec * 4.5);
@@ -466,20 +500,27 @@ export class MechanicalMovementEngine {
       const c = obj.config;
 
       // Guide track rail slot for sliding mechanisms
-      if (c.kind === 'horizontal_slide' || c.kind === 'moving_bridge' || c.kind === 'gate_toggle') {
+      if (
+        c.kind === 'horizontal_slide' ||
+        c.kind === 'moving_bridge' ||
+        c.kind === 'moving_divider' ||
+        c.kind === 'gate_toggle' ||
+        c.kind === 'timed_gate' ||
+        c.kind === 'impact_gate'
+      ) {
         ctx.save();
-        const spanLeft =
-          c.kind === 'gate_toggle'
-            ? c.x < 260
-              ? c.x - c.movementLimit
-              : c.x
-            : c.x - c.movementLimit;
-        const spanRight =
-          c.kind === 'gate_toggle'
-            ? c.x < 260
-              ? c.x
-              : c.x + c.movementLimit
-            : c.x + c.movementLimit;
+        const isGate =
+          c.kind === 'gate_toggle' || c.kind === 'timed_gate' || c.kind === 'impact_gate';
+        const spanLeft = isGate
+          ? c.x < 260
+            ? c.x - c.movementLimit
+            : c.x
+          : c.x - c.movementLimit;
+        const spanRight = isGate
+          ? c.x < 260
+            ? c.x
+            : c.x + c.movementLimit
+          : c.x + c.movementLimit;
         ctx.strokeStyle = `${c.color}42`;
         ctx.lineWidth = 3;
         ctx.setLineDash([5, 5]);
@@ -502,8 +543,8 @@ export class MechanicalMovementEngine {
         ctx.restore();
       }
 
-      // Sliding rail neon light trails
-      if (obj.trail.length > 2) {
+      // Sliding rail neon light trails (skip on low-glow mobile to save fill-rate)
+      if (useShadowGlow && obj.trail.length > 2) {
         ctx.save();
         for (let i = 0; i < obj.trail.length - 1; i++) {
           const pt = obj.trail[i];
@@ -528,17 +569,25 @@ export class MechanicalMovementEngine {
         // Spring Bumper with real compression ring & luminous recoil halo
         const baseR = c.radius ?? c.width / 2;
         const scale = 1 - obj.compression * 0.16 + obj.flash * 0.12;
-        const r = baseR * scale;
+        const r = Math.max(2, baseR * scale);
 
         // Expanding spring compression glow ring
         if (obj.flash > 0.04 || obj.compression > 0.04) {
           ctx.beginPath();
-          ctx.arc(0, 0, baseR + 10 * (1 - obj.compression * 0.5) + obj.flash * 8, 0, Math.PI * 2);
+          ctx.arc(
+            0,
+            0,
+            Math.max(2, baseR + 10 * (1 - obj.compression * 0.5) + obj.flash * 8),
+            0,
+            Math.PI * 2
+          );
           ctx.strokeStyle = c.color;
           ctx.globalAlpha = Math.max(obj.flash, obj.compression) * 0.85;
           ctx.lineWidth = 2.6;
-          ctx.shadowColor = c.color;
-          ctx.shadowBlur = 16 * lightingIntensity;
+          if (useShadowGlow) {
+            ctx.shadowColor = c.color;
+            ctx.shadowBlur = 14 * lightingIntensity;
+          }
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
@@ -549,26 +598,35 @@ export class MechanicalMovementEngine {
         grad.addColorStop(0.42, c.color);
         grad.addColorStop(1, '#120826');
         ctx.fillStyle = grad;
-        ctx.shadowColor = c.color;
-        ctx.shadowBlur = (10 + obj.flash * 18) * lightingIntensity;
+        if (useShadowGlow) {
+          ctx.shadowColor = c.color;
+          ctx.shadowBlur = (10 + obj.flash * 16) * lightingIntensity;
+        }
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
+
+        // Crisp neon rim when shadowBlur is off
+        if (!useShadowGlow) {
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
 
         // Inner spring coil ring
         ctx.shadowBlur = 0;
         ctx.strokeStyle = 'rgba(255,255,255,0.88)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.54, 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.max(1, r * 0.54), 0, Math.PI * 2);
         ctx.stroke();
       } else if (c.shape === 'cross') {
         // Rotating Mechanical Gate with Energy Ring
-        const r = c.radius ?? c.width / 2;
+        const r = Math.max(4, c.radius ?? c.width / 2);
         ctx.beginPath();
         ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
         ctx.strokeStyle = c.color;
-        ctx.globalAlpha = (0.32 + obj.flash * 0.55) * lightingIntensity;
+        ctx.globalAlpha = (0.36 + obj.flash * 0.55) * lightingIntensity;
         ctx.lineWidth = 1.8;
         ctx.stroke();
         ctx.globalAlpha = 1;
@@ -579,8 +637,10 @@ export class MechanicalMovementEngine {
         barGrad.addColorStop(0.5, '#f8fafc');
         barGrad.addColorStop(1, c.color);
         ctx.fillStyle = barGrad;
-        ctx.shadowColor = c.color;
-        ctx.shadowBlur = (10 + obj.flash * 16) * lightingIntensity;
+        if (useShadowGlow) {
+          ctx.shadowColor = c.color;
+          ctx.shadowBlur = (10 + obj.flash * 14) * lightingIntensity;
+        }
         ctx.beginPath();
         ctx.roundRect(-r, -c.height / 2, r * 2, c.height, 4);
         ctx.roundRect(-c.height / 2, -r, c.height, r * 2, 4);
@@ -602,10 +662,12 @@ export class MechanicalMovementEngine {
         // Energy halo for rotating rectangular gate or spring-kicker flash
         if (obj.flash > 0.04 || c.kind === 'kicker') {
           ctx.strokeStyle = c.color;
-          ctx.globalAlpha = (c.kind === 'kicker' ? 0.36 : 0) + obj.flash * 0.64;
+          ctx.globalAlpha = (c.kind === 'kicker' ? 0.42 : 0) + obj.flash * 0.58;
           ctx.lineWidth = 2.2;
-          ctx.shadowColor = c.color;
-          ctx.shadowBlur = 14 * lightingIntensity;
+          if (useShadowGlow) {
+            ctx.shadowColor = c.color;
+            ctx.shadowBlur = 12 * lightingIntensity;
+          }
           ctx.beginPath();
           ctx.roundRect(
             -c.width / 2 - 2,
@@ -625,11 +687,19 @@ export class MechanicalMovementEngine {
         railGrad.addColorStop(1, c.color);
 
         ctx.fillStyle = railGrad;
-        ctx.shadowColor = c.color;
-        ctx.shadowBlur = (8 + obj.flash * 14) * lightingIntensity;
+        if (useShadowGlow) {
+          ctx.shadowColor = c.color;
+          ctx.shadowBlur = (8 + obj.flash * 12) * lightingIntensity;
+        }
         ctx.beginPath();
         ctx.roundRect(-c.width / 2, -c.height / 2, c.width, c.height, 4.5);
         ctx.fill();
+
+        if (!useShadowGlow) {
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
 
         // Metallic specular reflection highlight along top edge
         ctx.shadowBlur = 0;
@@ -642,7 +712,11 @@ export class MechanicalMovementEngine {
           ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = '#fbbf24';
           ctx.fill();
-        } else if (c.kind === 'gate_toggle') {
+        } else if (
+          c.kind === 'gate_toggle' ||
+          c.kind === 'timed_gate' ||
+          c.kind === 'impact_gate'
+        ) {
           // Open / Closed LED indicator dot
           ctx.beginPath();
           ctx.arc(0, 0, 3.2, 0, Math.PI * 2);

@@ -1,129 +1,88 @@
-import { Crown, Sparkles } from 'lucide-react';
 import type { NeonPaletteDef, NeonTitleDef } from '../data/cabinetCustomization';
 
 interface CabinetTitlePlaqueProps {
   titleDef: NeonTitleDef;
   neonPalette: NeonPaletteDef;
-  characterName: string;
-  cabinetName: string;
   onClick?: () => void;
 }
 
+/**
+ * In-Game Cabinet Title Plaque:
+ * Displays ONLY `ชื่อฉายา` followed by `คำคมฉายา` using each title's unique cool display font,
+ * styled with soft, eye-friendly ambient neon glow (zero harsh glare).
+ */
 export function CabinetTitlePlaque({
   titleDef,
   neonPalette,
-  characterName,
-  cabinetName,
   onClick,
 }: CabinetTitlePlaqueProps) {
   const animClass =
-    titleDef.animationStyle === 'flicker'
-      ? 'animate-neon-flicker'
-      : titleDef.animationStyle === 'pulse'
-        ? 'animate-neon-pulse'
-        : titleDef.animationStyle === 'rainbow'
-          ? 'animate-neon-rainbow'
-          : titleDef.animationStyle === 'marquee'
-            ? 'animate-neon-marquee'
-            : '';
+    titleDef.animationStyle === 'pulse'
+      ? 'animate-neon-pulse'
+      : titleDef.animationStyle === 'rainbow'
+        ? 'animate-neon-rainbow'
+        : '';
 
   return (
-    <div className="relative mb-2.5 px-1">
-      {/* Decorative Metallic Side Brackets */}
+    <div className="relative mb-2 px-1">
+      {/* Decorative Subtle Metallic Side Brackets */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-0 z-10 h-6 w-2.5 -translate-y-1/2 rounded-l-md border border-amber-300/60 bg-gradient-to-b from-amber-200 via-amber-500 to-amber-900 shadow-md"
+        className="pointer-events-none absolute top-1/2 left-0 z-10 h-5 w-2 -translate-y-1/2 rounded-l-md border border-amber-300/35 bg-gradient-to-b from-amber-300/70 via-amber-600/80 to-amber-950 shadow-sm"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-0 z-10 h-6 w-2.5 -translate-y-1/2 rounded-r-md border border-amber-300/60 bg-gradient-to-b from-amber-200 via-amber-500 to-amber-900 shadow-md"
+        className="pointer-events-none absolute top-1/2 right-0 z-10 h-5 w-2 -translate-y-1/2 rounded-r-md border border-amber-300/35 bg-gradient-to-b from-amber-300/70 via-amber-600/80 to-amber-950 shadow-sm"
       />
 
       <button
         type="button"
         onClick={onClick}
-        title="คลิกเพื่อเปลี่ยนป้ายฉายาทั้ง 30 แบบ"
-        className="group block w-full cursor-pointer transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99]"
+        title="คลิกเพื่อเลือกป้ายฉายา (30 แบบ)"
+        className="group block w-full cursor-pointer transition-transform duration-200 hover:scale-[1.008] active:scale-[0.992]"
         style={{
-          filter: `drop-shadow(0 0 14px ${titleDef.glowColor.replace(/0\.\d+\)/, '0.45)')}) drop-shadow(0 6px 14px rgba(0,0,0,0.85))`,
+          filter: `drop-shadow(0 0 8px ${titleDef.glowColor}) drop-shadow(0 4px 10px rgba(0,0,0,0.72))`,
         }}
       >
-        {/* Outer Chamfered Royal-Gold & Neon Frame */}
+        {/* Outer Chamfered Soft-Neon Crest Frame */}
         <div
           className="cabinet-crest-outer"
           style={{
-            background: `linear-gradient(125deg, #fef08a 0%, ${titleDef.primaryColor} 28%, ${titleDef.secondaryColor} 58%, #fbbf24 84%, ${neonPalette.primary} 100%)`,
+            background: `linear-gradient(125deg, ${titleDef.primaryColor}cc 0%, ${titleDef.secondaryColor}aa 52%, ${neonPalette.primary}bb 100%)`,
           }}
         >
           {/* Inner Recessed Velvet Crest Surface */}
           <div className="cabinet-crest-plaque overflow-hidden px-5 py-2.5 sm:px-8 sm:py-3">
-            {/* Subtle Moving Light Sheen */}
+            {/* Subtle Soft Sheen */}
             <div
               aria-hidden="true"
-              className="animate-neon-sheen pointer-events-none absolute inset-y-0 left-0 w-24 opacity-40"
+              className="animate-neon-sheen pointer-events-none absolute inset-y-0 left-0 w-20 opacity-20"
               style={{
-                background: `linear-gradient(90deg, transparent, ${titleDef.primaryColor}66, rgba(255,255,255,0.45), transparent)`,
+                background: `linear-gradient(90deg, transparent, ${titleDef.primaryColor}55, transparent)`,
               }}
             />
 
-            {/* Ornate Corner Filigree SVG Accents */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 100 18"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-x-8 top-0.5 h-2 w-[calc(100%-4rem)] opacity-75"
-            >
-              <path
-                d="M0 9 H38 L44 2 H56 L62 9 H100"
-                fill="none"
-                stroke="#fde047"
-                strokeWidth="1.4"
-              />
-            </svg>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 100 18"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-x-8 bottom-0.5 h-2 w-[calc(100%-4rem)] opacity-75"
-            >
-              <path
-                d="M0 9 H38 L44 16 H56 L62 9 H100"
-                fill="none"
-                stroke={titleDef.secondaryColor}
-                strokeWidth="1.4"
-              />
-            </svg>
-
-            {/* Top Meta Line (100% Thai) */}
-            <div className="relative z-10 flex items-center justify-center gap-2 text-[10px] font-bold tracking-wide text-amber-200/90 sm:text-[11px]">
-              <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-              <span className="truncate">
-                ฉายาประจำตู้ · {titleDef.category} · {cabinetName}
-              </span>
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-pink-300" />
-            </div>
-
-            {/* Hero Stylish Thai Plaque Font */}
+            {/* ONLY ชื่อฉายา (Unique Cool Font per Title + Soft Eye-Friendly Glow) */}
             <div
-              className={`font-plaque relative z-10 mt-0.5 truncate text-center text-lg font-normal leading-snug tracking-wide sm:text-2xl ${animClass}`}
+              className={`relative z-10 truncate text-center text-lg leading-snug sm:text-2xl ${animClass}`}
               style={{
-                backgroundImage: `linear-gradient(90deg, #ffffff 0%, ${titleDef.primaryColor} 32%, #fef08a 58%, ${titleDef.secondaryColor} 88%, #ffffff 100%)`,
+                fontFamily: titleDef.fontFamily,
+                fontWeight: titleDef.fontWeight ?? 700,
+                fontStyle: titleDef.fontStyle ?? 'normal',
+                letterSpacing: titleDef.letterSpacing ?? '0.03em',
+                backgroundImage: `linear-gradient(90deg, #f8fafc 0%, ${titleDef.primaryColor} 38%, #fde68a 68%, ${titleDef.secondaryColor} 100%)`,
                 WebkitBackgroundClip: 'text',
                 backgroundClip: 'text',
                 color: 'transparent',
-                filter: `drop-shadow(0 0 10px ${titleDef.glowColor}) drop-shadow(0 2px 3px rgba(0,0,0,0.95))`,
+                filter: `drop-shadow(0 0 6px ${titleDef.glowColor}) drop-shadow(0 1px 2px rgba(0,0,0,0.88))`,
               }}
             >
               {titleDef.title}
             </div>
 
-            {/* Bottom Subtext + Active Goddess Name */}
-            <div className="relative z-10 mt-0.5 flex items-center justify-center gap-2 text-[10px] font-semibold text-zinc-200/90 sm:text-[11px]">
-              <span className="truncate">{titleDef.subtext}</span>
-              <span aria-hidden="true" className="text-amber-300">
-                ·
-              </span>
-              <span className="shrink-0 font-bold text-pink-200">เทพธิดา{characterName}</span>
+            {/* ONLY คำคมฉายา */}
+            <div className="relative z-10 mt-0.5 truncate text-center text-[11px] font-medium text-zinc-200/90 sm:text-xs">
+              “{titleDef.motto}”
             </div>
           </div>
         </div>

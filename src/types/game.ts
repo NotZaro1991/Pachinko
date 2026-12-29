@@ -95,6 +95,9 @@ export interface GoddessCharacter {
   personality: string;
   lore: string;
   imagePath: string;
+  sanctuaryName: string;
+  backgroundPath: string;
+  backgroundFallbackGradient: string;
   poseImages?: Partial<Record<GoddessPoseId, string>>;
   worldId: EnvironmentWorldId;
   primaryColor: string;
@@ -160,6 +163,8 @@ export interface GameConfig {
   isPublic: boolean;
 }
 
+export type QualityPreset = 'auto' | 'high' | 'medium' | 'low';
+
 export interface AudioSettings {
   musicVolume: number;
   sfxVolume: number;
@@ -168,6 +173,7 @@ export interface AudioSettings {
   muted: boolean;
   lightingIntensity: number;
   reducedMotion: boolean;
+  qualityPreset?: QualityPreset;
 }
 
 export interface CollectibleItem {

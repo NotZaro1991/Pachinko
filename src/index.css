@@ -117,16 +117,6 @@
 
 /* Mobile Smooth 60FPS GPU Optimizations */
 @media (max-width: 767px) {
-  .pachinko-stage-perspective {
-    perspective: none !important;
-  }
-
-  .pachinko-cabinet-3d {
-    transform-style: flat !important;
-    transform: none !important;
-    will-change: auto !important;
-  }
-
   .ng-cabinet-solid-shell {
     box-shadow:
       inset 0 1px 2px rgba(248, 250, 252, 0.2),
@@ -414,6 +404,26 @@
   animation: neonTubeBreathe 4.2s ease-in-out infinite;
 }
 
+@keyframes neonTickerScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-neon-ticker {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: neonTickerScroll 64s linear infinite;
+}
+
+.animate-neon-ticker:hover {
+  animation-play-state: paused;
+}
+
 /* Authentic Japanese P-Spec Pachinko Liquid-Chrome & Crystal Hardware */
 .pachinko-chrome-shell {
   background: linear-gradient(
@@ -535,46 +545,6 @@
 
 .animate-starburst-slow {
   animation: starburstSpin 16s linear infinite;
-}
-
-/* ============================================================================
- * NEXT-GENERATION PREMIUM EDITION: 2.5D Cabinet Perspective, Coin Slot & FX
- * ========================================================================== */
-
-.pachinko-stage-perspective {
-  perspective: 1550px;
-  perspective-origin: 50% 42%;
-}
-
-.pachinko-cabinet-3d {
-  transform-style: preserve-3d;
-  transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1), filter 340ms ease;
-  will-change: transform;
-}
-
-.pachinko-cabinet-3d-front {
-  transform: rotateY(0deg) rotateX(0deg) scale(1);
-}
-
-.pachinko-cabinet-3d-side {
-  transform: rotateY(-15deg) rotateX(3deg) translateX(8px) scale(0.975);
-}
-
-.pachinko-side-housing {
-  background: linear-gradient(
-    180deg,
-    #f1f5f9 0%,
-    #64748b 14%,
-    #1e293b 32%,
-    #cbd5e1 52%,
-    #334155 72%,
-    #94a3b8 88%,
-    #0f172a 100%
-  );
-  box-shadow:
-    inset 2px 0 6px rgba(255, 255, 255, 0.68),
-    inset -4px 0 12px rgba(2, 6, 23, 0.92),
-    12px 18px 34px rgba(0, 0, 0, 0.72);
 }
 
 /* Character 4-State Animations: Idle (above), Reaction, Special, Ultimate */
@@ -925,6 +895,77 @@
   animation: superFeverCountdown 6200ms linear forwards;
 }
 
+@keyframes sfRingSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sfRingSpinReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes sfBtnSheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes sfOverdriveBanner {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(8px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-sf-ring-slow {
+  animation: sfRingSpin 24s linear infinite;
+  will-change: transform;
+}
+
+.animate-sf-ring-fast {
+  animation: sfRingSpin 10s linear infinite;
+  will-change: transform;
+}
+
+.animate-sf-ring-reverse {
+  animation: sfRingSpinReverse 18s linear infinite;
+  will-change: transform;
+}
+
+.animate-sf-btn-sheen {
+  animation: sfBtnSheen 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-sf-overdrive-banner {
+  animation: sfOverdriveBanner 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* User-Controlled Reduce Motion Override */
 .reduce-motion .neon-text-flow,
 .reduce-motion .animate-rgb-flow,
@@ -955,8 +996,14 @@
 .reduce-motion .animate-sf-beam-spin,
 .reduce-motion .animate-sf-halo-pulse,
 .reduce-motion .animate-sf-flash,
+.reduce-motion .animate-sf-ring-slow,
+.reduce-motion .animate-sf-ring-fast,
+.reduce-motion .animate-sf-ring-reverse,
+.reduce-motion .animate-sf-btn-sheen,
+.reduce-motion .animate-sf-overdrive-banner,
 .reduce-motion .animate-screen-enter,
-.reduce-motion .animate-modal-enter {
+.reduce-motion .animate-modal-enter,
+.reduce-motion .animate-neon-ticker {
   animation: none !important;
   transition-duration: 0.01ms !important;
 }
@@ -991,8 +1038,213 @@
   .animate-sf-beam-spin,
   .animate-sf-halo-pulse,
   .animate-sf-flash,
+  .animate-sf-ring-slow,
+  .animate-sf-ring-fast,
+  .animate-sf-ring-reverse,
+  .animate-sf-btn-sheen,
+  .animate-sf-overdrive-banner,
   .animate-screen-enter,
-  .animate-modal-enter {
+  .animate-modal-enter,
+  .animate-neon-ticker {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   NEON CYBER REWORK: Static FEVER Stages (1 Cyan / 2 Magenta / 3 Gold)
+   & Five Goddess Shared Central Energy Bar (Zero Heavy Animations)
+   ========================================================================== */
+.neon-fever-stage-1 {
+  border-color: rgba(34, 211, 238, 0.78) !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.72),
+    0 0 14px rgba(34, 211, 238, 0.22);
+}
+
+.neon-fever-stage-2 {
+  border-color: rgba(232, 93, 168, 0.78) !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.72),
+    0 0 14px rgba(232, 93, 168, 0.24);
+}
+
+.neon-fever-stage-3 {
+  border-color: rgba(250, 204, 21, 0.82) !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.72),
+    0 0 16px rgba(250, 204, 21, 0.26);
+}
+
+.neon-energy-bar-fill {
+  background: linear-gradient(90deg, #22d3ee 0%, #e85da8 52%, #facc15 100%);
+}
+
+/* ==========================================================================
+   GPU-ACCELERATED CONTINUOUS LIVE ANNOUNCEMENT MARQUEE & PREMIUM GLASS UI
+   ========================================================================== */
+@keyframes liveAnnouncementMarquee {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.live-marquee-track {
+  will-change: transform;
+  animation-name: liveAnnouncementMarquee;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.ng-glass-card {
+  background: linear-gradient(
+    165deg,
+    rgba(24, 12, 46, 0.88) 0%,
+    rgba(13, 7, 28, 0.92) 55%,
+    rgba(9, 4, 20, 0.95) 100%
+  );
+  border: 1px solid rgba(244, 114, 182, 0.3);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 14px 36px rgba(4, 2, 14, 0.78);
+}
+
+/* ==========================================================================
+   NEON CYBER ARCADE RIGHT CONTROL PANEL & 3D METALLIC HARDWARE
+   ========================================================================== */
+.font-kanit {
+  font-family: 'Kanit', 'Noto Sans Thai', system-ui, sans-serif;
+}
+
+.cyber-panel-frame {
+  background: linear-gradient(
+    165deg,
+    rgba(244, 114, 182, 0.85) 0%,
+    rgba(168, 85, 247, 0.72) 48%,
+    rgba(34, 211, 238, 0.86) 100%
+  );
+  box-shadow:
+    0 14px 36px rgba(4, 3, 14, 0.85),
+    0 0 20px rgba(168, 85, 247, 0.2),
+    0 0 24px rgba(34, 211, 238, 0.14);
+}
+
+.cyber-panel-surface {
+  background: linear-gradient(
+    180deg,
+    #140b2c 0%,
+    #0c0820 42%,
+    #08071a 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -12px 24px rgba(3, 2, 12, 0.72);
+}
+
+.cyber-3d-chrome-ring {
+  background: linear-gradient(
+    145deg,
+    #f8fafc 0%,
+    #94a3b8 18%,
+    #334155 44%,
+    #e2e8f0 66%,
+    #475569 84%,
+    #ffffff 100%
+  );
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.78),
+    inset 0 1px 2px rgba(255, 255, 255, 0.88),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.85);
+}
+
+.cyber-3d-shoot-dome {
+  background: radial-gradient(
+    circle at 38% 26%,
+    #ffffff 0%,
+    #fbcfe8 16%,
+    #f472b6 40%,
+    #c026d3 72%,
+    #6b21a8 100%
+  );
+  box-shadow:
+    inset 0 4px 10px rgba(255, 255, 255, 0.72),
+    inset 0 -8px 14px rgba(59, 7, 100, 0.88),
+    0 0 18px rgba(236, 72, 153, 0.55);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), filter 120ms ease, box-shadow 140ms ease;
+}
+
+.cyber-3d-shoot-dome:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 4px 12px rgba(255, 255, 255, 0.8),
+    inset 0 -8px 14px rgba(59, 7, 100, 0.88),
+    0 0 24px rgba(244, 114, 182, 0.72);
+}
+
+.cyber-3d-shoot-dome:active:not(:disabled),
+.cyber-3d-shoot-dome-pressed {
+  transform: scale(0.94);
+  filter: brightness(1.16);
+}
+
+.cyber-3d-knob-core {
+  background: conic-gradient(
+    from 215deg,
+    #cbd5e1 0deg,
+    #475569 58deg,
+    #f1f5f9 128deg,
+    #334155 205deg,
+    #e2e8f0 285deg,
+    #64748b 330deg,
+    #cbd5e1 360deg
+  );
+  box-shadow:
+    inset 0 2px 5px rgba(255, 255, 255, 0.78),
+    inset 0 -5px 10px rgba(15, 23, 42, 0.9),
+    0 4px 12px rgba(0, 0, 0, 0.75);
+}
+
+.cyber-power-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 7px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+.cyber-power-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  background: radial-gradient(circle at 35% 30%, #fbcfe8 0%, #ec4899 65%, #9d174d 100%);
+  box-shadow:
+    0 0 10px rgba(236, 72, 153, 0.85),
+    0 2px 5px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.cyber-power-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.cyber-power-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  background: radial-gradient(circle at 35% 30%, #fbcfe8 0%, #ec4899 65%, #9d174d 100%);
+  box-shadow:
+    0 0 10px rgba(236, 72, 153, 0.85),
+    0 2px 5px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+}
+
+

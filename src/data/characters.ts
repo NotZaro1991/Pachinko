@@ -18,6 +18,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'สดใส เปี่ยมพลังผู้นำ',
     lore: 'ผู้พิทักษ์ศาลเจ้าซากุระยามราตรี พลังอันเปล่งประกายของเธอนำพาลูกเหล็กให้ล่องผ่านกลีบดอกไม้นำโชค และประสานพลังเทพธิดาให้เป็นหนึ่งเดียว',
     imagePath: '/assets/aistudio/1_1a68eb83.webp',
+    sanctuaryName: 'Sakura Blossom Shrine · ศาลเจ้าซากุระ',
+    backgroundPath: '/assets/backgrounds/bg_sakura.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 25% 22%, #4a154b 0%, #1d092b 48%, #090412 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_1a68eb83.webp',
       closeup_gaze: '/assets/aistudio/2_d45bab14.webp',
@@ -54,6 +58,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'สง่างาม สุขุม มีเสน่ห์',
     lore: 'ผู้เฝ้าธารน้ำจันทร์เสี้ยวแห่งท้องทะเลนีออน มิซึกิอ่านจังหวะแรงโน้มถ่วงได้อย่างเฉียบคม และเปลี่ยนการยิงที่นิ่งสงบให้กลายเป็นกระแสคลื่นแห่งรางวัล',
     imagePath: '/assets/aistudio/1_88c12dcb.webp',
+    sanctuaryName: 'Crystal Water Palace · วังวารีคริสตัล',
+    backgroundPath: '/assets/backgrounds/bg_mizuki.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 28% 20%, #0e3a5f 0%, #081833 52%, #050814 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_88c12dcb.webp',
       closeup_gaze: '/assets/aistudio/2_adaa08df.webp',
@@ -90,6 +98,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'เร่าร้อน กล้าหาญ ร่าเริง',
     lore: 'จิตวิญญาณแห่งเทศกาลโคมไฟฤดูร้อน อาการิหลงใหลคอมโบต่อเนื่องและการยิงลูกเหล็กความเร็วสูงที่จุดไฟนีออนทั่วทั้งตู้ให้ลุกโชนด้วยสีทองและชมพู',
     imagePath: '/assets/aistudio/1_aed61ef4.webp',
+    sanctuaryName: 'Eternal Flame Sanctuary · วิหารเพลิงนิรันดร์',
+    backgroundPath: '/assets/backgrounds/bg_akari.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 50% 24%, #5c1912 0%, #240a16 52%, #09040e 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_aed61ef4.webp',
       closeup_gaze: '/assets/aistudio/2_43c457b5.webp',
@@ -126,6 +138,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'เย้ายวน มั่นใจ ทรงเสน่ห์',
     lore: 'โฉมงามแห่งเลานจ์นีออนโตเกียวในชุดราตรีกำมะหยี่สีแดงเข้ม เรนะหลงใหลเสียงลูกเหล็กกระทบหมุดในยามค่ำคืน และพร้อมมอบโชคลาภอันร้อนแรงให้ผู้กล้าที่สบตาเธอ',
     imagePath: '/assets/aistudio/1_49844cf9.webp',
+    sanctuaryName: 'Crimson Rose Palace · วังกุหลาบสีชาด',
+    backgroundPath: '/assets/backgrounds/bg_reina.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 42% 24%, #4c0d24 0%, #1e0717 54%, #09030b 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_49844cf9.webp',
       closeup_gaze: '/assets/aistudio/2_f3e6aba8.webp',
@@ -162,6 +178,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'อ่อนช้อย น่าค้นหา ชวนฝัน',
     lore: 'เทพธิดาผู้สวมกิโมโนไหมลาเวนเดอร์เปิดไหล่ใต้แสงจันทร์สีม่วง คาโอริเปี่ยมด้วยเสน่ห์ละมุนชวนหลงใหลและนำทางลูกเหล็กด้วยแรงดึงดูดอันลึกลับ',
     imagePath: '/assets/aistudio/1_c15185d9.webp',
+    sanctuaryName: 'Moonlight Blossom Garden · สวนบุปผาแสงจันทร์',
+    backgroundPath: '/assets/backgrounds/bg_kaori.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 50% 18%, #34195e 0%, #150b2e 54%, #070412 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_c15185d9.webp',
       closeup_gaze: '/assets/aistudio/2_66687d00.webp',
@@ -198,6 +218,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'ลึกลับ เยือกเย็น ชวนหลงใหล',
     lore: 'ผู้พิทักษ์ยอดเขาหิมะอันเงียบสงัด ดวงตาคริสตัลของยูกิมองเห็นเส้นทางลึกลับสู่ช่องซูเปอร์ด้านบนได้อย่างแม่นยำท่ามกลางพายุหมุดเหล็ก',
     imagePath: '/assets/aistudio/1_346852a3.webp',
+    sanctuaryName: 'Frozen Crystal Kingdom · อาณาจักรผลึกเหมันต์',
+    backgroundPath: '/assets/backgrounds/bg_yuki.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 60% 22%, #173766 0%, #0c1733 52%, #050814 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_346852a3.webp',
       closeup_gaze: '/assets/aistudio/2_1521ec06.webp',
@@ -234,6 +258,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'ล้ำสมัย เซ็กซี่ ขี้เล่น',
     lore: 'ไอดอลไซเบอร์สาวผมเงินประกายฟ้าแห่งอนาคตโตเกียว มิไรควบคุมจังหวะไฟ LED และโฮโลแกรมรอบตู้ปาจิงโกะ เปลี่ยนทุกการชิ่งของลูกเหล็กให้เป็นการแสดงคอนเสิร์ตสุดเร้าใจ',
     imagePath: '/assets/aistudio/1_d0a4a0bc.webp',
+    sanctuaryName: 'Neon Plasma Dimension · มิติพลาสม่านีออน',
+    backgroundPath: '/assets/backgrounds/bg_mirai.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 50% 26%, #2a115c 0%, #0d1a3b 52%, #060412 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_d0a4a0bc.webp',
       closeup_gaze: '/assets/aistudio/2_7c2c387e.webp',
@@ -270,6 +298,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'สมาชิกพิเศษผู้เจิดจรัส',
     lore: 'เทพธิดาลับแห่งรุ่งอรุณมรกตและทองคำ ฮินาตะหลอมรวมธาตุศักดิ์สิทธิ์ มอบพรซูเปอร์ฟีเวอร์และแจ็กพอตอันเปล่งประกายแก่ผู้เล่นระดับตำนาน',
     imagePath: '/assets/aistudio/1_2f98d7c2.webp',
+    sanctuaryName: 'Divine Light Sanctuary · วิหารแสงศักดิ์สิทธิ์',
+    backgroundPath: '/assets/backgrounds/bg_hinata.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 50% 18%, #4b3214 0%, #1c1330 52%, #080614 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_2f98d7c2.webp',
       closeup_gaze: '/assets/aistudio/2_0b3769e8.webp',
@@ -307,6 +339,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'สดใส เซ็กซี่ ชวนเคลิบเคลิ้ม',
     lore: 'เทพธิดาแห่งลากูนทะเลใต้แสงสนธยาในชุดรีสอร์ทประดับไข่มุก โซระแหวกว่ายท่ามกลางตู้ปลานีออน 3 มิติ พร้อมเรียกฝูงปลามงคลและฟองอากาศนำโชคเข้าสู่กระดานของคุณ',
     imagePath: '/assets/aistudio/1_2edaeb59.webp',
+    sanctuaryName: 'Luminous Ocean Sky · ท้องทะเลเรืองแสง',
+    backgroundPath: '/assets/backgrounds/bg_sora.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 50% 35%, #0c3d59 0%, #071e30 55%, #040b16 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_2edaeb59.webp',
       closeup_gaze: '/assets/aistudio/2_165e78fc.webp',
@@ -343,6 +379,10 @@ export const FIVE_GODDESSES: GoddessCharacter[] = [
     personality: 'ลึกลับ หรูหรา เย้ายวนระดับตำนาน',
     lore: 'ราชินีลับองค์สูงสุดแห่งห้องวีไอพีกำมะหยี่ดำและทอง อายาเมะเปี่ยมด้วยรัศมีสง่างามและเสน่ห์อันร้อนแรง มีเพียงผู้เล่นระดับตำนานเท่านั้นที่จะปลดล็อกเธอและอัลบั้มลับทั้งหมดได้',
     imagePath: '/assets/aistudio/1_649012e0.webp',
+    sanctuaryName: 'Golden Night Dimension · มิติราตรีทองคำ',
+    backgroundPath: '/assets/backgrounds/bg_ayame.webp',
+    backgroundFallbackGradient:
+      'radial-gradient(circle at 38% 22%, #3f2b0d 0%, #170f1f 54%, #06040c 100%)',
     poseImages: {
       signature_front: '/assets/aistudio/1_649012e0.webp',
       closeup_gaze: '/assets/aistudio/2_858259ae.webp',

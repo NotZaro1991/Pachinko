@@ -1,12 +1,13 @@
 import React from 'react';
 import type { NeonPaletteDef } from '../data/cabinetCustomization';
 import { AnimatedEnvironmentCanvas } from './AnimatedEnvironmentCanvas';
-import type { EnvironmentWorldId, GoddessCharacter, LightingMode } from '../types/game';
+import type { EnvironmentWorldId, GoddessCharacter, LightingMode, QualityPreset } from '../types/game';
 
 interface CabinetLightingProps {
   mode: LightingMode;
   world: EnvironmentWorldId;
   character: GoddessCharacter;
+  qualityPreset?: QualityPreset;
   neonPalette: NeonPaletteDef;
   intensity: number;
   reducedMotion: boolean;
@@ -14,10 +15,16 @@ interface CabinetLightingProps {
   children: React.ReactNode;
 }
 
+/**
+ * Refined, Eye-Friendly Cabinet Lighting Frame:
+ * Uses velvet-toned soft neon glow with controlled opacity and no harsh pure-white glare
+ * so players can enjoy extended sessions comfortably.
+ */
 export function CabinetLighting({
   mode,
   world,
   character,
+  qualityPreset = 'auto',
   neonPalette,
   intensity,
   reducedMotion,
@@ -30,15 +37,15 @@ export function CabinetLighting({
       case 'normal':
         return neonPalette.horizontalGradient;
       case 'character':
-        return `linear-gradient(90deg, ${character.primaryColor}, ${neonPalette.secondary}, ${character.secondaryColor}, #ffffff, ${character.primaryColor})`;
+        return `linear-gradient(90deg, ${character.primaryColor}, ${neonPalette.secondary}, ${character.secondaryColor}, ${character.primaryColor})`;
       case 'bonus':
-        return 'linear-gradient(90deg, #f59e0b, #fef08a, #ff2e97, #fbbf24, #f59e0b)';
+        return 'linear-gradient(90deg, #d99b38, #edd88a, #d85a98, #d99b38)';
       case 'fever':
-        return `linear-gradient(90deg, ${neonPalette.primary}, #ffffff, ${neonPalette.secondary}, #38bdf8, ${neonPalette.primary})`;
+        return `linear-gradient(90deg, ${neonPalette.primary}, ${neonPalette.secondary}, #4aaed8, ${neonPalette.primary})`;
       case 'super_fever':
-        return 'linear-gradient(90deg, #fbbf24, #ff2e97, #c084fc, #00f0ff, #34d399, #fbbf24)';
+        return 'linear-gradient(90deg, #e0ac42, #d85a98, #a874dc, #46b6d8, #42b890, #e0ac42)';
       case 'error':
-        return 'linear-gradient(90deg, #dc2626, #f59e0b, #ef4444, #b91c1c)';
+        return 'linear-gradient(90deg, #b91c1c, #d97706, #dc2626, #991b1b)';
     }
   };
 
@@ -50,92 +57,96 @@ export function CabinetLighting({
       case 'character':
         return `linear-gradient(180deg, ${character.primaryColor}, ${neonPalette.secondary}, ${character.secondaryColor}, ${character.primaryColor})`;
       case 'bonus':
-        return 'linear-gradient(180deg, #f59e0b, #fef08a, #ff2e97, #f59e0b)';
+        return 'linear-gradient(180deg, #d99b38, #edd88a, #d85a98, #d99b38)';
       case 'fever':
-        return `linear-gradient(180deg, ${neonPalette.primary}, #ffffff, ${neonPalette.secondary}, ${neonPalette.tertiary})`;
+        return `linear-gradient(180deg, ${neonPalette.primary}, ${neonPalette.secondary}, ${neonPalette.tertiary})`;
       case 'super_fever':
-        return 'linear-gradient(180deg, #fbbf24, #ff2e97, #c084fc, #00f0ff, #fbbf24)';
+        return 'linear-gradient(180deg, #e0ac42, #d85a98, #a874dc, #46b6d8, #e0ac42)';
       case 'error':
-        return 'linear-gradient(180deg, #dc2626, #f59e0b, #dc2626)';
+        return 'linear-gradient(180deg, #b91c1c, #d97706, #b91c1c)';
     }
   };
 
-  const opacity = Math.min(1, Math.max(0.28, intensity * (mode === 'idle' ? 0.82 : 1)));
+  // Controlled soft brightness (prevents eye strain)
+  const softIntensity = Math.min(0.85, Math.max(0.25, intensity * 0.72));
+  const opacity = Math.min(0.76, Math.max(0.25, softIntensity * (mode === 'idle' ? 0.75 : 0.9)));
 
   const glowColor =
     mode === 'bonus' || mode === 'super_fever'
-      ? 'rgba(251,191,36,0.92)'
+      ? 'rgba(229, 178, 72, 0.44)'
       : mode === 'fever'
         ? neonPalette.glowRgba
         : mode === 'error'
-          ? 'rgba(239,68,68,0.8)'
+          ? 'rgba(220, 38, 38, 0.45)'
           : neonPalette.glowRgba;
 
   const secondaryGlow =
     mode === 'super_fever'
-      ? 'rgba(0, 240, 255, 0.88)'
+      ? 'rgba(70, 182, 216, 0.42)'
       : mode === 'bonus'
-        ? 'rgba(255, 46, 151, 0.85)'
+        ? 'rgba(216, 90, 152, 0.42)'
         : neonPalette.secondaryGlowRgba;
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#04060d]">
-      {/* Static Still-Scene Environment Backdrop (Zero Background Animation on Mobile & PC) */}
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#05060e]">
+      {/* Character Sanctuary Background & Elemental Particles */}
       <AnimatedEnvironmentCanvas
         world={world}
-        intensity={intensity}
+        character={character}
+        qualityPreset={qualityPreset}
+        intensity={softIntensity}
         reducedMotion={reducedMotion}
         celebrationSignal={celebrationSignal}
       />
 
-      {/* Static Atmospheric Corner Stage Spotlights */}
+      {/* Soft Atmospheric Corner Stage Spotlights (Low Glare) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -left-24 -top-24 z-[3] hidden h-[420px] w-[420px] rounded-full blur-[110px] md:block"
+        className="pointer-events-none fixed -left-24 -top-24 z-[3] hidden h-[380px] w-[380px] rounded-full blur-[120px] md:block"
         style={{
           background: `radial-gradient(circle, ${glowColor} 0%, transparent 72%)`,
-          opacity: Math.min(0.42, 0.22 * intensity),
+          opacity: Math.min(0.24, 0.14 * softIntensity),
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -right-24 top-12 z-[3] hidden h-[440px] w-[440px] rounded-full blur-[115px] md:block"
+        className="pointer-events-none fixed -right-24 top-12 z-[3] hidden h-[400px] w-[400px] rounded-full blur-[125px] md:block"
         style={{
           background: `radial-gradient(circle, ${secondaryGlow} 0%, transparent 72%)`,
-          opacity: Math.min(0.4, 0.2 * intensity),
+          opacity: Math.min(0.22, 0.13 * softIntensity),
         }}
       />
 
-      {/* Zone 1: Top Static Neon Tube Strip */}
+      {/* Zone 1: Top Soft-Neon Tube Strip */}
       <div
         aria-hidden="true"
-        className="fixed inset-x-0 top-0 z-40 h-[5px]"
+        className="fixed inset-x-0 top-0 z-40 h-[4px]"
         style={{
           backgroundImage: getHorizontalGradient(),
           opacity,
-          boxShadow: `0 0 ${14 * intensity}px #ffffff, 0 0 ${26 * intensity}px ${glowColor}, 0 0 ${44 * intensity}px ${secondaryGlow}`,
+          boxShadow: `0 0 ${10 * softIntensity}px ${glowColor}, 0 0 ${18 * softIntensity}px ${secondaryGlow}`,
         }}
       />
 
-      {/* Zone 2: Left Static Cabinet Border Neon Pillar */}
+      {/* Zone 2: Left Soft Cabinet Border Neon Pillar */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-y-0 left-0 z-30 hidden w-[6px] md:block"
+        className="pointer-events-none fixed inset-y-0 left-0 z-30 hidden w-[4px] md:block"
         style={{
           backgroundImage: getVerticalGradient(),
-          opacity: opacity * 0.96,
-          boxShadow: `0 0 ${12 * intensity}px rgba(255,255,255,0.65), 0 0 ${26 * intensity}px ${glowColor}, 0 0 ${48 * intensity}px ${secondaryGlow}`,
+          opacity: opacity * 0.85,
+          boxShadow: `0 0 ${10 * softIntensity}px ${glowColor}, 0 0 ${18 * softIntensity}px ${secondaryGlow}`,
         }}
       />
 
-      {/* Zone 3: Right Static Cabinet Border Neon Pillar */}
+      {/* Zone 3: Right Soft Cabinet Border Neon Pillar */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-y-0 right-0 z-30 hidden w-[6px] md:block"
+        className="pointer-events-none fixed inset-y-0 right-0 z-30 hidden w-[4px] md:block"
         style={{
           backgroundImage: getVerticalGradient(),
-          opacity: opacity * 0.96,
-          boxShadow: `0 0 ${12 * intensity}px rgba(255,255,255,0.65), 0 0 ${26 * intensity}px ${secondaryGlow}, 0 0 ${48 * intensity}px ${glowColor}`,
+          opacity: opacity * 0.85,
+          boxShadow: `0 0 ${10 * softIntensity}px ${secondaryGlow}, 0 0 ${18 * softIntensity}px ${glowColor}`,
         }}
       />
 
@@ -146,22 +157,22 @@ export function CabinetLighting({
         style={{
           background:
             world === 'aquarium'
-              ? 'radial-gradient(circle at 50% 42%, rgba(4,12,28,0.06) 0%, rgba(3,8,22,0.34) 100%)'
-              : 'radial-gradient(circle at 50% 42%, rgba(5,6,12,0.18) 0%, rgba(4,6,13,0.48) 100%)',
+              ? 'radial-gradient(circle at 50% 42%, rgba(4,12,28,0.12) 0%, rgba(3,8,22,0.42) 100%)'
+              : 'radial-gradient(circle at 50% 42%, rgba(5,6,12,0.22) 0%, rgba(4,6,13,0.54) 100%)',
         }}
       />
 
       {/* Main Cabinet Content */}
       <div className="relative z-10 flex min-h-screen flex-col">{children}</div>
 
-      {/* Zone 5: Bottom Static Cabinet Neon Tube Trim */}
+      {/* Zone 5: Bottom Soft Cabinet Neon Tube Trim */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[5px]"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[4px]"
         style={{
           backgroundImage: getHorizontalGradient(),
-          opacity: opacity * 0.96,
-          boxShadow: `0 0 ${12 * intensity}px rgba(255,255,255,0.55), 0 0 ${24 * intensity}px ${glowColor}, 0 0 ${40 * intensity}px ${secondaryGlow}`,
+          opacity: opacity * 0.85,
+          boxShadow: `0 0 ${10 * softIntensity}px ${glowColor}, 0 0 ${16 * softIntensity}px ${secondaryGlow}`,
         }}
       />
     </div>
