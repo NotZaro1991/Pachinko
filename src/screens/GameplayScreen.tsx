@@ -268,7 +268,7 @@ export function GameplayScreen({
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-[1620px] flex-1 flex-col overscroll-y-contain px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-5 lg:px-6 ${
+      className={`mx-auto flex w-full max-w-[1760px] flex-1 flex-col overscroll-y-contain px-2.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 lg:px-5 ${
         audioSettings.reducedMotion ? 'reduce-motion' : ''
       }`}
     >
@@ -340,11 +340,11 @@ export function GameplayScreen({
           RESPONSIVE ARCADE GRID:
           - Mobile (360-767px): 1-col (Cabinet first -> Controls below)
           - Tablet (768-1279px): Centered Cabinet full width + Balanced 2-col Panels
-          - Desktop (1280px+): Balanced 3-col (Left 3 · Center Cabinet 6 · Right 3)
+          - Desktop (1280px+): Wide Center Cabinet + Balanced Side Panels
          ================================================================== */}
-      <div className="grid flex-1 grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-12">
+      <div className="grid flex-1 grid-cols-1 items-start gap-3.5 md:grid-cols-2 xl:grid-cols-[260px_minmax(0,1fr)_310px] 2xl:grid-cols-[280px_minmax(0,1fr)_330px]">
         {/* ======================== LEFT COLUMN ======================== */}
-        <aside className="order-3 flex min-w-0 flex-col gap-3.5 md:col-span-1 xl:order-1 xl:col-span-3">
+        <aside className="order-3 flex min-w-0 flex-col gap-3.5 md:col-span-1 xl:order-1">
           {/* 1. ภาพเทพธิดาที่เลือก (ล็อกระหว่างเล่น) + ชื่อ + คำหยอกล้อแบบสุ่มจากทุกหมวด */}
           <CharacterQuoteCard
             character={character}
@@ -421,8 +421,8 @@ export function GameplayScreen({
 
         </aside>
 
-        {/* ======================== CENTER COLUMN (SOLID 3D CABINET) ======================== */}
-        <main className="order-1 flex min-w-0 flex-col md:col-span-2 xl:order-2 xl:col-span-6">
+        {/* ======================== CENTER COLUMN (ENLARGED FLUSH CABINET) ======================== */}
+        <main className="order-1 flex min-w-0 flex-col md:col-span-2 xl:order-2 xl:col-span-1">
           {/* Mobile / Tablet Compact Digital LED Scoreboard & Quick +1 Coin Strip */}
           <div className="mb-2.5 rounded-2xl border border-amber-400/35 bg-[#0c0618] p-2.5 shadow-lg xl:hidden">
             <div className="grid grid-cols-3 gap-2">
@@ -575,7 +575,7 @@ export function GameplayScreen({
         </main>
 
         {/* ======================== RIGHT COLUMN ======================== */}
-        <aside className="order-2 flex min-w-0 flex-col gap-3.5 md:col-span-1 xl:order-3 xl:col-span-3">
+        <aside className="order-2 flex min-w-0 flex-col gap-3.5 md:col-span-1 xl:order-3">
           {/* 1. Japanese Hall Digital LED Scoreboard & Telemetry Card */}
           <section className="ng-arcade-panel-gold rounded-2xl p-3.5">
             <div className="mb-2 flex items-center justify-between">

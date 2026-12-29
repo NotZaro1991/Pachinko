@@ -13,8 +13,6 @@ import type { CabinetSkillDef } from '../data/cabinetCustomization';
 import {
   CABINET_SKINS,
   CABINET_SKIN_MAP,
-  CABINET_SKIN_NATIVE_HEIGHT,
-  CABINET_SKIN_NATIVE_WIDTH,
   type CabinetSkinDef,
   type CabinetSkinId,
 } from '../data/cabinetSkins';
@@ -45,41 +43,32 @@ function CabinetSkinMiniature({
 }) {
   return (
     <div
-      className="relative w-full overflow-hidden rounded-xl bg-[#070512]"
+      className="relative w-full overflow-hidden rounded-none bg-[#070512]"
       style={{
-        aspectRatio: `${CABINET_SKIN_NATIVE_WIDTH} / ${CABINET_SKIN_NATIVE_HEIGHT}`,
+        aspectRatio: `${skin.imageCrop.aspectW} / ${skin.imageCrop.aspectH}`,
       }}
     >
-      {/* Live Playfield Viewport Mock inside the exact cutout rect */}
+      {/* Clean Shadow-Free Main Character Viewport inside Enlarged Cutout */}
       <div
-        className="absolute z-10 overflow-hidden rounded-[4px] bg-[#0b0616]"
+        className="absolute z-10 overflow-hidden rounded-none bg-[#0b0616]"
         style={{
           left: `${skin.viewport.left}%`,
           top: `${skin.viewport.top}%`,
           width: `${skin.viewport.width}%`,
           height: `${skin.viewport.height}%`,
-          boxShadow: 'inset 0 0 12px rgba(0, 0, 0, 0.85)',
         }}
       >
         <img
           src={character.imagePath}
           alt={character.name}
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-top opacity-90"
+          className="h-full w-full object-cover object-top"
         />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(8,4,18,0.28) 0%, rgba(8,4,18,0.08) 38%, rgba(6,3,14,0.72) 100%)',
-          }}
-        />
-        {/* Subtle decorative pachinko pin matrix & glow inside preview cutout */}
+        {/* Crisp pachinko pin matrix preview without dark shadow overlay */}
         <svg
           aria-hidden="true"
           viewBox="0 0 100 145"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-80"
         >
           {[22, 38, 54, 70, 86, 102, 118].map((cy, rowIdx) =>
             [18, 34, 50, 66, 82].map((cx, colIdx) => {
@@ -92,7 +81,7 @@ function CabinetSkinMiniature({
                   cy={cy}
                   r={large ? 1.8 : 1.5}
                   fill={rowIdx % 3 === 0 ? skin.accentColor : '#fde68a'}
-                  opacity="0.78"
+                  opacity="0.85"
                 />
               );
             })
@@ -103,20 +92,26 @@ function CabinetSkinMiniature({
             width="68"
             height="9"
             rx="3"
-            fill="rgba(12, 7, 26, 0.85)"
+            fill="rgba(12, 7, 26, 0.82)"
             stroke={skin.accentColor}
             strokeWidth="1.2"
           />
         </svg>
       </div>
 
-      {/* Original Uploaded Cabinet Skin Artwork (Zero Redrawing, Zero Stretching) */}
+      {/* Original Uploaded Cabinet Skin Artwork (Flush Edge-to-Edge to Frame Corners) */}
       <img
         src={skin.imagePath}
         alt={`${skin.code} - ${skin.name}`}
         loading="eager"
         decoding="async"
-        className="pointer-events-none relative z-0 block h-full w-full select-none object-fill"
+        className="pointer-events-none absolute z-0 max-w-none select-none object-fill"
+        style={{
+          left: `${skin.imageCrop.left}%`,
+          top: `${skin.imageCrop.top}%`,
+          width: `${skin.imageCrop.width}%`,
+          height: `${skin.imageCrop.height}%`,
+        }}
       />
     </div>
   );

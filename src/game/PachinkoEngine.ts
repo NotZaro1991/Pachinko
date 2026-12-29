@@ -34,6 +34,9 @@ interface BallMeta {
   anchorTime: number;
   anchorX: number;
   anchorY: number;
+  zoneAnchorTime: number;
+  zoneAnchorX: number;
+  zoneAnchorY: number;
   nudgeCount: number;
   consumed: boolean;
   scoredGates: Set<string>;
@@ -668,29 +671,29 @@ export class PachinkoEngine {
   /**
    * Automatic spatial clearance guard:
    * Ensures EVERY gap between pins, walls, windmills, moving mechanisms,
-   * static cabinet rails, collection channels, and gates is >= 24px clear
+   * static cabinet rails, collection channels, and gates is >= 21.5px clear
    * so both normal (14.8px) and golden giant (17.2px) steel balls always pass freely!
    */
   private hasGuaranteedBallClearance(x: number, y: number, pinRadius: number): boolean {
-    const minPinCenterDist = 26.5; // edge-to-edge gap >= 18.1px (safe for 14.8px normal & 17.2px golden giant balls)
+    const minPinCenterDist = 31.5; // edge-to-edge gap >= 22.3px (safe for 14.8px normal & 17.2px golden giant balls)
     for (const existing of this.pins) {
       if (Math.hypot(x - existing.x, y - existing.y) < minPinCenterDist) {
         return false;
       }
     }
 
-    // Keep clear of left chute divider (inner face ~62), right outer wall (~489), & bottom collection bays
-    if (x < 76 || x > 474 || y > 698) return false;
+    // Keep >= 21.5px clear of left chute divider (inner face = 62), right outer wall (inner face = 491), & collection dividers
+    if (x < 88 || x > 464 || y > 684) return false;
 
-    // Keep clear of upper dome inner arc (radius 236 - half wall 9 = 227 -> keep center <= 207)
+    // Keep >= 24px clear of upper dome inner arc (inner radius 230 -> keep center <= 201)
     if (y < 248) {
       const distFromDomeCenter = Math.hypot(x - 260, y - 248);
-      if (distFromDomeCenter > 207) return false;
+      if (distFromDomeCenter > 201) return false;
     }
 
     // Keep clear of all 6 windmill sweep circles
     for (const wm of this.windmills) {
-      if (Math.hypot(x - wm.x, y - wm.y) < wm.radius + pinRadius + 21) {
+      if (Math.hypot(x - wm.x, y - wm.y) < wm.radius + pinRadius + 24) {
         return false;
       }
     }
@@ -699,28 +702,28 @@ export class PachinkoEngine {
     for (const gate of this.gates) {
       const dx = Math.abs(x - gate.x);
       const dy = Math.abs(y - gate.y);
-      if (dx < gate.width / 2 + 20 && dy < gate.height / 2 + 20) {
+      if (dx < gate.width / 2 + 22 && dy < gate.height / 2 + 22) {
         return false;
       }
     }
 
     // Keep clear of every dynamic cabinet mechanism's full sweep envelope
-    if (this.mechanicalEngine.overlapsSweepEnvelope(x, y, pinRadius + 16)) {
+    if (this.mechanicalEngine.overlapsSweepEnvelope(x, y, pinRadius + 18)) {
       return false;
     }
 
-    // Keep clear of all cabinet spinners & mechanical obstacles (bumpers, targets, ramps, saucers, jackpot hole, flippers)
-    if (this.spinnerSystem.overlapsEnvelope(x, y, pinRadius + 8)) {
+    // Keep clear of all cabinet spinners & mechanical obstacles (bumpers, targets, ramps, saucers, jackpot hole)
+    if (this.spinnerSystem.overlapsEnvelope(x, y, pinRadius + 12)) {
       return false;
     }
-    if (this.obstacleSystem.overlapsEnvelope(x, y, pinRadius + 8)) {
+    if (this.obstacleSystem.overlapsEnvelope(x, y, pinRadius + 12)) {
       return false;
     }
 
     // Keep clear of cabinet static deflection rails
     for (const rail of this.cabinetConfig.staticRails) {
       const dist = this.pointToSegmentDistance(x, y, rail.x1, rail.y1, rail.x2, rail.y2);
-      if (dist < (rail.thickness ?? 8) / 2 + pinRadius + 21) {
+      if (dist < (rail.thickness ?? 8) / 2 + pinRadius + 23) {
         return false;
       }
     }
@@ -763,25 +766,26 @@ export class PachinkoEngine {
       label: `gate:${config.id}`,
     });
 
-    // Wide tulip guide walls splayed slightly outward so balls funnel smoothly into every pocket
+    // Wide tulip guide walls splayed smoothly outward with ultra-low friction so balls never perch on the rim
     const halfW = width / 2;
-    const leftWall = Matter.Bodies.rectangle(x - halfW - 3, y + 1, 5, height + 8, {
+    const leftWall = Matter.Bodies.rectangle(x - halfW - 3, y + 1, 4.5, height + 8, {
       isStatic: true,
-      angle: -0.14,
-      restitution: 0.42,
-      friction: 0.015,
+      angle: -0.22,
+      restitution: 0.48,
+      friction: 0.005,
       label: 'gate_cup',
     });
-    const rightWall = Matter.Bodies.rectangle(x + halfW + 3, y + 1, 5, height + 8, {
+    const rightWall = Matter.Bodies.rectangle(x + halfW + 3, y + 1, 4.5, height + 8, {
       isStatic: true,
-      angle: 0.14,
-      restitution: 0.42,
-      friction: 0.015,
+      angle: 0.22,
+      restitution: 0.48,
+      friction: 0.005,
       label: 'gate_cup',
     });
     const floor = Matter.Bodies.rectangle(x, y + height / 2 + 5, width + 6, 6, {
       isStatic: true,
-      restitution: 0.2,
+      restitution: 0.25,
+      friction: 0.005,
       label: 'gate_cup',
     });
 
@@ -1110,6 +1114,33 @@ export class PachinkoEngine {
         this.collectionDividerBodies.push(finBody, finCap);
       }
     }
+  }
+
+  /**
+   * Returns a guaranteed obstacle-free drop point centered directly above the
+   * nearest Final Collection Channel bay (never on a divider fin or pin).
+   */
+  private getSafeCollectionDropTarget(preferredX: number): { x: number; y: number } {
+    if (this.collectionChannels.length === 0) {
+      return {
+        x: Math.max(92, Math.min(460, preferredX < 76 ? 260 : preferredX)),
+        y: 696,
+      };
+    }
+    const targetX = preferredX < 72 || preferredX > 482 ? 260 : preferredX;
+    let best = this.collectionChannels[0];
+    let bestDist = Infinity;
+    for (const runtime of this.collectionChannels) {
+      const cx = (runtime.config.x1 + runtime.config.x2) / 2;
+      const d = Math.abs(cx - targetX);
+      if (d < bestDist) {
+        bestDist = d;
+        best = runtime;
+      }
+    }
+    const centerX = (best.config.x1 + best.config.x2) / 2;
+    const safeDropY = Math.min(best.config.y - 20, 698);
+    return { x: centerX, y: safeDropY };
   }
 
   private populatePlayfieldPins(cfg: CabinetConfiguration): void {
@@ -1769,6 +1800,9 @@ export class PachinkoEngine {
       anchorTime: now,
       anchorX: ball.position.x,
       anchorY: ball.position.y,
+      zoneAnchorTime: now,
+      zoneAnchorX: ball.position.x,
+      zoneAnchorY: ball.position.y,
       nudgeCount: 0,
       consumed: false,
       scoredGates: new Set(),
@@ -2067,18 +2101,32 @@ export class PachinkoEngine {
           if (rec && rec.state === 'LAUNCHED') {
             rec.state = 'IN_MOTION';
           }
+        } else if (now - meta.createdAt > 1150) {
+          // Hard anti-jam guard: cleanly eject any stalled chute ball out onto the upper playfield
+          meta.inLaunchChute = false;
+          meta.journeyState = 'IN_MOTION';
+          Matter.Body.setPosition(b, { x: 102, y: 150 });
+          Matter.Body.setVelocity(b, { x: 5.4, y: -2.0 });
+          meta.prevX = 102;
+          meta.prevY = 150;
+          meta.anchorTime = now;
+          meta.anchorX = 102;
+          meta.anchorY = 150;
+          meta.zoneAnchorTime = now;
+          meta.zoneAnchorX = 102;
+          meta.zoneAnchorY = 150;
         } else if (b.position.y > 238) {
           // Inside straight vertical chute: keep ball centered and moving steadily upward
-          if (vy > -4.6) {
-            const centerGuideX = (41.5 - b.position.x) * 0.14;
-            Matter.Body.setVelocity(b, { x: centerGuideX, y: -12.0 });
+          if (vy > -5.2) {
+            const centerGuideX = (41.5 - b.position.x) * 0.16;
+            Matter.Body.setVelocity(b, { x: centerGuideX, y: -12.4 });
           }
         } else {
           // Inside upper curved chute exit: prevent low-power stall on the bend
-          if ((vx < 2.2 && vy > -2.5) || now - meta.createdAt > 950) {
+          if ((vx < 2.6 && vy > -2.8) || now - meta.createdAt > 780) {
             Matter.Body.setVelocity(b, {
-              x: Math.max(vx, 4.6),
-              y: Math.min(vy, -3.2),
+              x: Math.max(vx, 5.2),
+              y: Math.min(vy, -3.4),
             });
           }
         }
@@ -2109,7 +2157,7 @@ export class PachinkoEngine {
         if (enteringChuteMouth) {
           if (vx < 1.8) {
             Matter.Body.setVelocity(b, {
-              x: Math.max(3.2, Math.abs(vx) * 0.8 + 2.0),
+              x: Math.max(3.4, Math.abs(vx) * 0.8 + 2.2),
               y: Math.min(vy, 0.8),
             });
           }
@@ -2119,7 +2167,26 @@ export class PachinkoEngine {
           meta.playfieldCollisionReady = false;
           b.collisionFilter.category = CAT_CHUTE_BALL;
           b.collisionFilter.mask = CAT_STATIC;
-          Matter.Body.setVelocity(b, { x: 0.1, y: -12.0 });
+          Matter.Body.setVelocity(b, { x: 0.1, y: -12.4 });
+        }
+
+        // 3b. Stopped Windmill V-Pocket Deflector:
+        // When windmills are OFF, their 45° X-blades can cradle a slow ball in the top V-notch.
+        // Smoothly roll any slow ball off the stopped blade outward so it NEVER nests there!
+        if (this.windmillSpeedMultiplier <= 0 && speed < 2.2) {
+          for (const wm of this.windmills) {
+            const dx = b.position.x - wm.x;
+            const dy = b.position.y - wm.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < wm.radius + meta.radius + 5) {
+              const dirX = Math.abs(dx) < 2 ? (wm.x < 260 ? 1 : -1) : Math.sign(dx);
+              Matter.Body.setVelocity(b, {
+                x: dirX * (3.6 + Math.random() * 1.2),
+                y: dy <= 4 ? -(2.6 + Math.random() * 0.9) : Math.max(vy, 1.8),
+              });
+              break;
+            }
+          }
         }
       }
 
@@ -2130,7 +2197,7 @@ export class PachinkoEngine {
         b.position.x < 12 ||
         b.position.x > BOARD_WIDTH - 12
       ) {
-        const safeX = Math.max(84, Math.min(470, b.position.x));
+        const dropTarget = this.getSafeCollectionDropTarget(b.position.x);
         const rec = this.ballLedger.get(ballId);
         if (rec) {
           rec.recoveryCount += 1;
@@ -2145,82 +2212,128 @@ export class PachinkoEngine {
         }
         meta.inLaunchChute = false;
         meta.journeyState = 'TRANSFERRING';
-        Matter.Body.setPosition(b, { x: safeX, y: 706 });
-        Matter.Body.setVelocity(b, { x: 0, y: 4.2 });
-        meta.prevX = safeX;
-        meta.prevY = 706;
+        Matter.Body.setPosition(b, { x: dropTarget.x, y: dropTarget.y });
+        Matter.Body.setVelocity(b, { x: 0, y: 4.8 });
+        meta.prevX = dropTarget.x;
+        meta.prevY = dropTarget.y;
         meta.trail.length = 0;
         meta.anchorTime = now;
-        meta.anchorX = safeX;
-        meta.anchorY = 706;
+        meta.anchorX = dropTarget.x;
+        meta.anchorY = dropTarget.y;
+        meta.zoneAnchorTime = now;
+        meta.zoneAnchorX = dropTarget.x;
+        meta.zoneAnchorY = dropTarget.y;
         continue;
       }
 
-      // 5. Displacement-based Safe Ball Recovery (skip while intentionally held inside a Saucer!)
+      // 5. Displacement, Trap-Zone & Max-Lifetime Safe Ball Recovery (skip while intentionally held inside a Saucer!)
       if (this.obstacleSystem.isBallCaptured(ballId)) {
         meta.anchorTime = now;
         meta.anchorX = b.position.x;
         meta.anchorY = b.position.y;
+        meta.zoneAnchorTime = now;
+        meta.zoneAnchorX = b.position.x;
+        meta.zoneAnchorY = b.position.y;
         continue;
       }
+
       const distFromAnchor = Math.hypot(b.position.x - meta.anchorX, b.position.y - meta.anchorY);
-      if (distFromAnchor > 6.5) {
+      const distFromZone = Math.hypot(b.position.x - meta.zoneAnchorX, b.position.y - meta.zoneAnchorY);
+
+      if (distFromAnchor > 7.5) {
         meta.anchorTime = now;
         meta.anchorX = b.position.x;
         meta.anchorY = b.position.y;
-      } else {
-        const stuckMs = now - meta.anchorTime;
-        const rec = this.ballLedger.get(ballId);
-        if (stuckMs > 800 && meta.nudgeCount < 3) {
-          meta.nudgeCount += 1;
-          meta.anchorTime = now;
-          const dirX = b.position.x < 100 ? 1 : b.position.x > 420 ? -1 : Math.random() > 0.5 ? 1 : -1;
-          Matter.Body.setVelocity(b, {
-            x: dirX * (2.8 + Math.random() * 1.5),
-            y: -(2.6 + Math.random() * 1.4),
+      }
+      if (distFromZone > 26) {
+        meta.zoneAnchorTime = now;
+        meta.zoneAnchorX = b.position.x;
+        meta.zoneAnchorY = b.position.y;
+      }
+
+      const stuckMs = now - meta.anchorTime;
+      const zoneStuckMs = now - meta.zoneAnchorTime;
+      const totalLifeMs = now - meta.createdAt;
+      const rec = this.ballLedger.get(ballId);
+
+      // Absolute lifetime & persistent trap-zone release (works even if a ball vibrates/oscillates in place!)
+      const needsGuidedRelease =
+        totalLifeMs > 15000 ||
+        zoneStuckMs > 2600 ||
+        (stuckMs > 1250 && meta.nudgeCount >= 2) ||
+        stuckMs > 1650;
+
+      if (needsGuidedRelease) {
+        const dropTarget = this.getSafeCollectionDropTarget(b.position.x);
+        const fromX = Math.round(b.position.x);
+        const fromY = Math.round(b.position.y);
+        meta.inLaunchChute = false;
+        meta.playfieldCollisionReady = true;
+        b.collisionFilter.category = CAT_PLAYFIELD_BALL;
+        b.collisionFilter.mask = CAT_STATIC | CAT_PLAYFIELD_BALL;
+        meta.nudgeCount = 0;
+        meta.journeyState = 'TRANSFERRING';
+        meta.anchorTime = now;
+        meta.anchorX = dropTarget.x;
+        meta.anchorY = dropTarget.y;
+        meta.zoneAnchorTime = now;
+        meta.zoneAnchorX = dropTarget.x;
+        meta.zoneAnchorY = dropTarget.y;
+        Matter.Body.setPosition(b, { x: dropTarget.x, y: dropTarget.y });
+        Matter.Body.setVelocity(b, { x: 0, y: 5.0 });
+        meta.prevX = dropTarget.x;
+        meta.prevY = dropTarget.y;
+        meta.trail.length = 0;
+        if (rec) {
+          rec.recoveryCount += 1;
+          rec.state = 'TRANSFERRING';
+          rec.recoveryEvents.push({
+            timestamp: Date.now(),
+            reason:
+              totalLifeMs > 15000
+                ? 'max_travel_time_release'
+                : zoneStuckMs > 2600
+                  ? 'oscillating_trap_release'
+                  : 'trapped_guided_release',
+            fromX,
+            fromY,
+            action: 'guided_release',
           });
-          if (rec) {
-            rec.recoveryCount += 1;
-            rec.recoveryEvents.push({
-              timestamp: Date.now(),
-              reason: 'stalled_ball_nudge',
-              fromX: Math.round(b.position.x),
-              fromY: Math.round(b.position.y),
-              action: 'nudge',
-            });
-          }
-        } else if (stuckMs > 1750 || now - meta.createdAt > 24000) {
-          // Guided safe release directly above the illuminated Final Collection Channels so ball completes journey & scores!
-          const dropX = Math.max(86, Math.min(468, b.position.x < 70 ? 260 : b.position.x + (Math.random() - 0.5) * 40));
-          const dropY = 678;
-          meta.inLaunchChute = false;
-          meta.nudgeCount = 0;
-          meta.journeyState = 'TRANSFERRING';
-          meta.anchorTime = now;
-          meta.anchorX = dropX;
-          meta.anchorY = dropY;
-          Matter.Body.setPosition(b, { x: dropX, y: dropY });
-          Matter.Body.setVelocity(b, { x: (Math.random() - 0.5) * 1.2, y: 4.4 });
-          meta.prevX = dropX;
-          meta.prevY = dropY;
-          meta.trail.length = 0;
-          if (rec) {
-            rec.recoveryCount += 1;
-            rec.state = 'TRANSFERRING';
-            rec.recoveryEvents.push({
-              timestamp: Date.now(),
-              reason: now - meta.createdAt > 24000 ? 'max_travel_time_release' : 'trapped_guided_release',
-              fromX: Math.round(b.position.x),
-              fromY: Math.round(b.position.y),
-              action: 'guided_release',
-            });
-          }
-          this.spawnParticleBurst(dropX, dropY, 6, this.cabinetConfig.accentColor);
-          continue;
+        }
+        this.spawnParticleBurst(dropTarget.x, dropTarget.y, 6, this.cabinetConfig.accentColor);
+        continue;
+      }
+
+      // Fast directional escape kick for stationary wedges OR oscillating micro-traps
+      if ((stuckMs > 480 && meta.nudgeCount < 2) || (zoneStuckMs > 1450 && meta.nudgeCount < 2)) {
+        meta.nudgeCount += 1;
+        meta.anchorTime = now;
+        const dirX =
+          b.position.x < 120 ? 1 : b.position.x > 400 ? -1 : Math.random() > 0.5 ? 1 : -1;
+        // Break static wedge contact cleanly when nearly motionless
+        if (speed < 0.35) {
+          Matter.Body.setPosition(b, {
+            x: Math.max(76, Math.min(474, b.position.x + dirX * 2.2)),
+            y: Math.max(48, b.position.y - 2.2),
+          });
+        }
+        Matter.Body.setVelocity(b, {
+          x: dirX * (3.8 + Math.random() * 1.6),
+          y: -(3.8 + Math.random() * 1.5),
+        });
+        if (rec) {
+          rec.recoveryCount += 1;
+          rec.recoveryEvents.push({
+            timestamp: Date.now(),
+            reason: zoneStuckMs > 1450 ? 'oscillating_ball_nudge' : 'stalled_ball_nudge',
+            fromX: Math.round(b.position.x),
+            fromY: Math.round(b.position.y),
+            action: 'nudge',
+          });
         }
       }
 
-      if (!meta.inLaunchChute && meta.playfieldCollisionReady && speed < 1.15) {
+      if (!meta.inLaunchChute && meta.playfieldCollisionReady && speed < 1.45) {
         slowPlayfieldBalls.push(meta);
       }
 
@@ -2240,17 +2353,17 @@ export class PachinkoEngine {
         const dx = c.body.position.x - a.body.position.x;
         const dy = c.body.position.y - a.body.position.y;
         const dist = Math.hypot(dx, dy);
-        const touchDist = a.radius + c.radius + 2.2;
+        const touchDist = a.radius + c.radius + 2.8;
         if (dist < touchDist) {
           const nx = dist > 0.01 ? dx / dist : 1;
-          const ny = dist > 0.01 ? dy / dist : -0.3;
+          const ny = dist > 0.01 ? dy / dist : -0.35;
           Matter.Body.setVelocity(a.body, {
-            x: a.body.velocity.x - nx * 0.55,
-            y: a.body.velocity.y - ny * 0.35 - 0.35,
+            x: a.body.velocity.x - nx * 0.85,
+            y: a.body.velocity.y - ny * 0.45 - 0.55,
           });
           Matter.Body.setVelocity(c.body, {
-            x: c.body.velocity.x + nx * 0.55,
-            y: c.body.velocity.y + ny * 0.35 - 0.15,
+            x: c.body.velocity.x + nx * 0.85,
+            y: c.body.velocity.y + ny * 0.45 - 0.25,
           });
         }
       }
@@ -2367,87 +2480,8 @@ export class PachinkoEngine {
       ctx.translate(shakeX, shakeY);
     }
 
-    // 1. Controlled Translucent Obsidian Glass Playfield (lets solid cabinet interior goddess art shine crisply)
-    const bgGrad = ctx.createRadialGradient(260, 270, 45, 260, 400, 460);
-    if (this.feverLevel === 'super_fever') {
-      bgGrad.addColorStop(0, 'rgba(34, 14, 46, 0.24)');
-      bgGrad.addColorStop(0.58, 'rgba(14, 7, 26, 0.42)');
-      bgGrad.addColorStop(1, 'rgba(6, 4, 14, 0.68)');
-    } else if (this.feverLevel === 'fever') {
-      bgGrad.addColorStop(0, 'rgba(42, 12, 54, 0.26)');
-      bgGrad.addColorStop(0.58, 'rgba(16, 7, 30, 0.44)');
-      bgGrad.addColorStop(1, 'rgba(7, 4, 16, 0.68)');
-    } else {
-      bgGrad.addColorStop(0, 'rgba(20, 8, 36, 0.24)');
-      bgGrad.addColorStop(0.58, 'rgba(12, 6, 26, 0.42)');
-      bgGrad.addColorStop(1, 'rgba(6, 4, 14, 0.68)');
-    }
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
-
-    // Subtle radial shrine arcs behind pins (tinted by cabinet secondary color or Moon Float lavender)
-    ctx.save();
-    ctx.strokeStyle =
-      this.feverLevel === 'super_fever'
-        ? `rgba(251, 191, 36, ${0.14 * this.lightingIntensity})`
-        : this.activeSkill === 'moon_float'
-          ? `rgba(192, 132, 252, ${0.16 * this.lightingIntensity})`
-          : `rgba(255, 255, 255, ${0.045 * this.lightingIntensity})`;
-    ctx.lineWidth = this.activeSkill === 'moon_float' ? 1.4 : 1;
-    for (let r = 80; r <= 230; r += 38) {
-      ctx.beginPath();
-      ctx.arc(260, 248, r, Math.PI, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Character-themed subtle ambient backlight behind the board
-    ctx.save();
-    const auraGrad = ctx.createRadialGradient(260, 340, 20, 260, 340, 230);
-    auraGrad.addColorStop(
-      0,
-      this.feverLevel === 'super_fever'
-        ? `rgba(251, 191, 36, ${0.22 * this.lightingIntensity})`
-        : this.activeCharacter.accentGlow.replace(/0\.\d+\)/, `${0.15 * this.lightingIntensity})`)
-    );
-    auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = auraGrad;
-    ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
-    ctx.restore();
-
-    // Jackpot Light Show sweeping spotlight cones during Fever / Super Fever
-    if (
-      (this.feverLevel === 'fever' || this.feverLevel === 'super_fever') &&
-      !this.reducedMotion
-    ) {
-      ctx.save();
-      const beamCount = this.feverLevel === 'super_fever' ? 3 : 2;
-      for (let b = 0; b < beamCount; b++) {
-        const originX = b === 0 ? 70 : b === 1 ? 450 : 260;
-        const originY = 48;
-        const sweep =
-          Math.sin(this.timeElapsed * (this.feverLevel === 'super_fever' ? 3.2 : 2.1) + b * 2.1) *
-          0.55;
-        const targetX = originX + Math.sin(sweep) * 280;
-        const beamGrad = ctx.createLinearGradient(originX, originY, targetX, 620);
-        const beamColor =
-          b === 2
-            ? `rgba(251, 191, 36, ${0.15 * this.lightingIntensity})`
-            : b === 0
-              ? `rgba(255, 46, 151, ${0.14 * this.lightingIntensity})`
-              : `rgba(56, 189, 248, ${0.14 * this.lightingIntensity})`;
-        beamGrad.addColorStop(0, beamColor);
-        beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = beamGrad;
-        ctx.beginPath();
-        ctx.moveTo(originX, originY);
-        ctx.lineTo(targetX - 75, 650);
-        ctx.lineTo(targetX + 75, 650);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    // 1. 100% Crystal-Clear Transparent Playfield Canvas (Zero shadow, vignette, or ghost overlay over the main character)
+    // All pins, steel balls, spinners, gates, and channels render crisply directly above the selected character portrait.
 
     // 2. Launch Lane Metallic Track Highlight (tinted with Cabinet Accent or Rapid Storm boost chevrons)
     ctx.save();

@@ -62,7 +62,7 @@ export function RotaryLauncher({
   };
 
   return (
-    <div className="font-kanit relative mx-auto mt-2 w-full max-w-[680px] select-none xl:max-w-[720px]">
+    <div className="font-kanit relative mx-auto mt-2 w-full max-w-[820px] select-none xl:max-w-[980px] 2xl:max-w-[1060px]">
       {/* Sleek Dark Arcade Coin Console Base directly below Cabinet Skin */}
       <div className="overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-b from-[#130a29] via-[#0c071e] to-[#070514] shadow-[0_14px_34px_rgba(0,0,0,0.85)]">
         <div className="relative px-3 py-3 sm:px-4 sm:py-3.5">

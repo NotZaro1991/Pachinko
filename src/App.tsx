@@ -26,6 +26,7 @@ import {
 import {
   getCabinetSkinById,
   loadSavedCabinetSkinId,
+  pickNextRandomCabinetSkinId,
   preloadCabinetSkins,
   saveCabinetSkinId,
   type CabinetSkinId,
@@ -923,6 +924,8 @@ function PachinkoArcadeApp() {
       if (randomizeCabinet) {
         // Uniform random cabinet 1..10 (repeats allowed across rounds) + new round seed saved to localStorage
         setRoundSession((prev) => startNewRandomRoundSession(prev));
+        // Rotate to a new, different cabinet frame skin every new game
+        setActiveSkinId((prev) => pickNextRandomCabinetSkinId(prev));
       } else {
         boardRef.current?.resetBoard();
       }
@@ -939,6 +942,8 @@ function PachinkoArcadeApp() {
       resetSession(true);
     } else if (ballsLaunchedRef.current === 0 && sessionScoreRef.current === 0) {
       setRemainingBalls(config.startingBalls);
+      // Fresh new game from Menu/Title -> switch to a new cabinet frame skin
+      setActiveSkinId((prev) => pickNextRandomCabinetSkinId(prev));
     }
     commitScreenChange('gameplay');
   }, [config.startingBalls, resetSession, commitScreenChange]);
@@ -946,7 +951,7 @@ function PachinkoArcadeApp() {
   const handlePlayAgain = useCallback(() => {
     soundEngine.ensureContext();
     soundEngine.playUiClick();
-    // Previous round is fully complete -> randomly lock a brand-new mechanical cabinet (1..10)
+    // Previous round is fully complete -> randomly lock a brand-new mechanical cabinet (1..10) & new frame skin
     resetSession(true);
     commitScreenChange('gameplay');
   }, [resetSession, commitScreenChange]);
@@ -972,6 +977,9 @@ function PachinkoArcadeApp() {
       // Never re-randomize cabinet mid-round; only randomize if previous round reached RESULT
       if (roundStateRef.current === 'RESULT') {
         resetSession(true);
+      } else if (ballsLaunchedRef.current === 0 && sessionScoreRef.current === 0) {
+        // Fresh new game from Character Select -> switch to a new cabinet frame skin
+        setActiveSkinId((prev) => pickNextRandomCabinetSkinId(prev));
       }
       commitScreenChange('gameplay');
     },

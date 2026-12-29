@@ -710,14 +710,32 @@ export class ObstacleSystem {
     for (const sc of this.saucers) {
       if (sc.flash > 0) sc.flash = Math.max(0, sc.flash - dtSec * 2.5);
       if (sc.capturedBall) {
+        if (!activeBallBodies.includes(sc.capturedBall)) {
+          sc.capturedBall = null;
+          sc.capturedBallId = null;
+          continue;
+        }
         if (nowMs < sc.releaseAtMs) {
           Matter.Body.setPosition(sc.capturedBall, { x: sc.config.x, y: sc.config.y });
           Matter.Body.setVelocity(sc.capturedBall, { x: 0, y: 0 });
         } else {
-          const jitterX = (Math.random() - 0.5) * 2.6;
+          const jitterX = (Math.random() - 0.5) * 2.4;
+          let ejectVx = sc.config.ejectVx + jitterX;
+          let ejectVy = sc.config.ejectVy;
+          const ejectMag = Math.hypot(ejectVx, ejectVy);
+          if (ejectMag < 6.5) {
+            const scale = 6.5 / Math.max(0.1, ejectMag);
+            ejectVx *= scale;
+            ejectVy = ejectMag < 0.1 ? -6.5 : ejectVy * scale;
+          }
+          const dirLen = Math.max(1, Math.hypot(ejectVx, ejectVy));
+          Matter.Body.setPosition(sc.capturedBall, {
+            x: sc.config.x + (ejectVx / dirLen) * (sc.config.radius * 0.45),
+            y: sc.config.y + (ejectVy / dirLen) * (sc.config.radius * 0.45),
+          });
           Matter.Body.setVelocity(sc.capturedBall, {
-            x: sc.config.ejectVx + jitterX,
-            y: sc.config.ejectVy,
+            x: ejectVx,
+            y: ejectVy,
           });
           sc.flash = 1;
           sc.capturedBall = null;

@@ -17,23 +17,13 @@ import type { BonusRewardEvent } from '../game/systems/bonusSystem';
 import type { ObstacleCollisionEvent } from '../game/systems/obstacleSystem';
 import { CabinetTitlePlaque } from './CabinetTitlePlaque';
 import { NeonAnnouncementBar } from './NeonAnnouncementBar';
-import {
-  CABINET_SKIN_NATIVE_HEIGHT,
-  CABINET_SKIN_NATIVE_WIDTH,
-  type CabinetSkinDef,
-} from '../data/cabinetSkins';
+import type { CabinetSkinDef } from '../data/cabinetSkins';
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
   PachinkoEngine,
 } from '../game/PachinkoEngine';
-import { GODDESS_MAP } from '../data/characters';
-import type { CharacterId, GameMode, GateType, GoddessCharacter, QualityPreset } from '../types/game';
-
-const BOARD_FEVER_ROSTER_SETS: CharacterId[][] = [
-  ['reina', 'mizuki', 'akari', 'sakura', 'kaori'],
-  ['yuki', 'mirai', 'hinata', 'sora', 'ayame'],
-];
+import type { GameMode, GateType, GoddessCharacter, QualityPreset } from '../types/game';
 
 export interface PachinkoBoardHandle {
   launchBall: (powerPercent: number) => boolean;
@@ -206,7 +196,6 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
     const [imgError, setImgError] = useState(false);
     const [reacting, setReacting] = useState(false);
     const [shakeKind, setShakeKind] = useState<'none' | 'light' | 'heavy'>('none');
-    const [feverPortraitIdx, setFeverPortraitIdx] = useState(0);
     const [displayedSkin, setDisplayedSkin] = useState<CabinetSkinDef>(activeSkin);
     const [outgoingSkin, setOutgoingSkin] = useState<CabinetSkinDef | null>(null);
     const [skinFadeIn, setSkinFadeIn] = useState(true);
@@ -234,21 +223,6 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
         window.clearTimeout(cleanupTimer);
       };
     }, [activeSkin, displayedSkin, reducedMotion]);
-
-    const isFeverModeActive =
-      feverTier > 0 || gameMode === 'fever' || gameMode === 'super_fever';
-
-    useEffect(() => {
-      if (!isFeverModeActive) {
-        setFeverPortraitIdx(0);
-        return;
-      }
-      if (paused) return;
-      const timer = window.setInterval(() => {
-        setFeverPortraitIdx((idx) => (idx + 1) % 5);
-      }, 4200);
-      return () => window.clearInterval(timer);
-    }, [isFeverModeActive, paused]);
 
     useEffect(() => {
       pausedRef.current = paused;
@@ -416,15 +390,8 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
     const cabinetCfg = CABINET_CONFIG_MAP[cabinetId] ?? CABINET_CONFIG_MAP[1];
     const activeInPlayfield = ledgerSnapshot?.activeBallCount ?? 0;
 
-    // Normal play: strictly 1 selected character; Fever mode: smoothly rotate 5 Fever goddess portraits
-    const feverRoster =
-      BOARD_FEVER_ROSTER_SETS[(feverCycleCount + Math.max(0, feverTier - 1)) % BOARD_FEVER_ROSTER_SETS.length];
-    const activeFeverGoddess = isFeverModeActive
-      ? GODDESS_MAP[feverRoster[feverPortraitIdx % 5]] ?? character
-      : character;
-    const internalGoddessSrc = isFeverModeActive
-      ? activeFeverGoddess.poseImages?.secret_fever_halo ?? activeFeverGoddess.imagePath
-      : character.imagePath;
+    // Strictly lock the interior cabinet background to ONLY the player's main selected character
+    const internalGoddessSrc = character.imagePath;
     const goddessAnimClass = reacting && !reducedMotion ? 'animate-goddess-reaction' : '';
 
     const shakeClass =
@@ -436,15 +403,15 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
 
     const remainingToNextTarget = Math.max(0, targetDistanceMeters - distanceMeters);
 
-    // Compute exact aspect-ratio fit of 520x760 board canvas inside this skin's measured cutout rect
+    // Compute exact aspect-ratio fit of 520x760 board canvas inside this skin's enlarged flush viewport
     const boardNativeAr = BOARD_WIDTH / BOARD_HEIGHT;
     const cutoutPixelAr =
-      (activeSkin.viewport.width * CABINET_SKIN_NATIVE_WIDTH) /
-      Math.max(1, activeSkin.viewport.height * CABINET_SKIN_NATIVE_HEIGHT);
+      (activeSkin.viewport.width * activeSkin.imageCrop.aspectW) /
+      Math.max(1, activeSkin.viewport.height * activeSkin.imageCrop.aspectH);
     const fitCanvasByHeight = cutoutPixelAr >= boardNativeAr;
 
     return (
-      <div className={`relative mx-auto flex w-full max-w-[680px] flex-col gap-2 select-none xl:max-w-[720px] ${shakeClass}`}>
+      <div className={`relative mx-auto flex w-full max-w-[820px] flex-col gap-2 select-none xl:max-w-[980px] 2xl:max-w-[1060px] ${shakeClass}`}>
         {/* ==================== OVERHEAD ARCADE DATA STRIP (Above Cabinet Skin, Zero Overlap) ==================== */}
         <div className="rounded-2xl border border-white/12 bg-[#0c0719]/95 p-2 shadow-lg sm:p-2.5">
           {/* TOP IN-GAME NEON SCROLLING ANNOUNCEMENT BAR */}
@@ -595,49 +562,60 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
           </div>
         </div>
 
-        {/* ==================== AUTHENTIC 3:4 CABINET SKIN FRAME + EXACT GAME VIEWPORT MASK ==================== */}
+        {/* ==================== FLUSH-CORNER CABINET SKIN FRAME + ENLARGED SHADOW-FREE PLAYFIELD ==================== */}
         <div
-          className="relative mx-auto w-full overflow-hidden rounded-[18px] bg-[#080512] transition-shadow duration-300 sm:rounded-[22px]"
+          className="relative mx-auto w-full overflow-hidden rounded-none bg-[#080512] p-0 transition-shadow duration-300"
           style={{
-            aspectRatio: `${CABINET_SKIN_NATIVE_WIDTH} / ${CABINET_SKIN_NATIVE_HEIGHT}`,
+            aspectRatio: `${activeSkin.imageCrop.aspectW} / ${activeSkin.imageCrop.aspectH}`,
             boxShadow:
               bonusActive || gameMode === 'super_fever'
                 ? '0 18px 50px rgba(0,0,0,0.92), 0 0 28px rgba(251,191,36,0.34), 0 0 42px rgba(217,70,239,0.26)'
                 : `0 18px 50px rgba(0,0,0,0.92), 0 0 28px ${activeSkin.glowRgba}`,
           }}
         >
-          {/* Outgoing Skin Layer (underneath during 300ms smooth crossfade) */}
+          {/* Outgoing Skin Layer (underneath during 300ms smooth crossfade, flush to frame corners) */}
           {outgoingSkin && (
             <img
               src={outgoingSkin.imagePath}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-fill"
+              className="pointer-events-none absolute z-0 max-w-none select-none object-fill"
+              style={{
+                left: `${outgoingSkin.imageCrop.left}%`,
+                top: `${outgoingSkin.imageCrop.top}%`,
+                width: `${outgoingSkin.imageCrop.width}%`,
+                height: `${outgoingSkin.imageCrop.height}%`,
+              }}
             />
           )}
 
-          {/* Active Original Uploaded Cabinet Skin Artwork (Native 864x1152 — Zero Redraw, Zero Stretch) */}
+          {/* Active Original Uploaded Cabinet Skin Artwork (Flush Edge-to-Edge to All 4 Corners — Zero Stretch) */}
           <img
             src={displayedSkin.imagePath}
             alt={`ตู้ปาจิงโกะ ${displayedSkin.code} · ${displayedSkin.name}`}
             decoding="async"
-            className={`pointer-events-none absolute inset-0 z-[1] h-full w-full select-none object-fill transition-opacity duration-300 ease-out ${
+            className={`pointer-events-none absolute z-[1] max-w-none select-none object-fill transition-opacity duration-300 ease-out ${
               skinFadeIn ? 'opacity-100' : 'opacity-0'
             }`}
+            style={{
+              left: `${displayedSkin.imageCrop.left}%`,
+              top: `${displayedSkin.imageCrop.top}%`,
+              width: `${displayedSkin.imageCrop.width}%`,
+              height: `${displayedSkin.imageCrop.height}%`,
+            }}
           />
 
-          {/* EXACT MEASURED GAME VIEWPORT / PLAYFIELD MASK (Live Goddess + Matter.js Physics Canvas) */}
+          {/* ENLARGED PLAYFIELD VIEWPORT (Pure Main Character Image + 100% Transparent Physics Canvas — Zero Shadow/Ghost Overlay) */}
           <div
-            className="absolute z-10 flex items-center justify-center overflow-hidden rounded-[6px] bg-[#0b0616] transition-[left,top,width,height] duration-300 ease-out"
+            className="absolute z-10 flex items-center justify-center overflow-hidden rounded-none bg-[#0b0616] transition-[left,top,width,height] duration-300 ease-out"
             style={{
               left: `${activeSkin.viewport.left}%`,
               top: `${activeSkin.viewport.top}%`,
               width: `${activeSkin.viewport.width}%`,
               height: `${activeSkin.viewport.height}%`,
-              boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.88)',
             }}
           >
-            {/* FULL-BLEED INTERNAL GODDESS BACKDROP (Fills 100% of Cutout — Zero White Borders) */}
+            {/* PURE FULL-BLEED MAIN CHARACTER BACKDROP — Strictly Selected Character Only, Zero Dark Shadow/Vignette Overlay */}
             <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#0e071c]">
               {!imgError ? (
                 <img
@@ -655,18 +633,9 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                   }}
                 />
               )}
-              {/* Measured Dark Vignette ONLY along outer edges & bottom channels so face stays bright & clear */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(180deg, rgba(8,4,18,0.34) 0%, rgba(8,4,18,0.08) 28%, rgba(8,4,18,0.12) 55%, rgba(6,3,14,0.58) 84%, rgba(5,3,12,0.82) 100%)',
-                }}
-              />
             </div>
 
-            {/* ASPECT-RATIO-LOCKED 520x760 MATTER.JS PHYSICS CANVAS (Zero Stretch, Never Unmounted on Skin Switch) */}
+            {/* ASPECT-RATIO-LOCKED 520x760 MATTER.JS PHYSICS CANVAS (100% Transparent Background, Zero Stretch) */}
             <div
               className="relative z-10 shrink-0"
               style={
@@ -700,16 +669,6 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                 </div>
               </div>
             )}
-
-            {/* Curved Glass Subtle Specular Highlight & Recessed Bezel Inner Rim */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-20 rounded-[6px] ring-1 ring-inset ring-black/75"
-              style={{
-                background:
-                  'linear-gradient(128deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 76%, rgba(217,70,239,0.05) 100%)',
-              }}
-            />
           </div>
         </div>
 

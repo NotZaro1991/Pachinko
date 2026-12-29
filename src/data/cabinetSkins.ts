@@ -11,14 +11,29 @@ export type CabinetSkinId =
   | 'skin_10';
 
 export interface CabinetSkinViewport {
-  /** Percentage from left edge of the 864x1152 cabinet frame */
+  /** Percentage from left edge of the flush-cropped cabinet frame */
   left: number;
-  /** Percentage from top edge of the 864x1152 cabinet frame */
+  /** Percentage from top edge of the flush-cropped cabinet frame */
   top: number;
   /** Width percentage of the live playfield cutout */
   width: number;
   /** Height percentage of the live playfield cutout */
   height: number;
+}
+
+export interface CabinetSkinCrop {
+  /** CSS left offset (%) to align artwork edge flush to frame left */
+  left: number;
+  /** CSS top offset (%) to align artwork edge flush to frame top */
+  top: number;
+  /** CSS width (%) of original 864px image inside flush-cropped container */
+  width: number;
+  /** CSS height (%) of original 1152px image inside flush-cropped container */
+  height: number;
+  /** Exact cropped pixel width for distortion-free aspect ratio */
+  aspectW: number;
+  /** Exact cropped pixel height for distortion-free aspect ratio */
+  aspectH: number;
 }
 
 export interface CabinetSkinDef {
@@ -31,7 +46,9 @@ export interface CabinetSkinDef {
   accentColor: string;
   secondaryColor: string;
   glowRgba: string;
-  /** Exact measured playfield cutout rect inside the 864x1152 (3:4) skin image */
+  /** Exact outer-margin crop so every skin sits 100% flush to all 4 corners of the frame */
+  imageCrop: CabinetSkinCrop;
+  /** Expanded playfield viewport rect inside the flush-cropped skin container */
   viewport: CabinetSkinViewport;
 }
 
@@ -42,8 +59,9 @@ export const DEFAULT_CABINET_SKIN_ID: CabinetSkinId = 'skin_01';
 
 /**
  * 10 Official Pachinko Cabinet Skins (Skin 01 – Skin 10).
- * Viewport coordinates were measured pixel-by-pixel from each original 864x1152 WebP asset
- * with a ~0.22% (~1.9px) inner-edge bleed to eliminate antialiased white fringes cleanly.
+ * Each skin defines exact outer-border flush crop (`imageCrop`) so artwork sits flush
+ * to all 4 frame corners with zero dark outer padding, plus an enlarged symmetric
+ * playfield viewport (`viewport`) maximizing the inner board area cleanly.
  */
 export const CABINET_SKINS: CabinetSkinDef[] = [
   {
@@ -56,7 +74,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#38bdf8',
     secondaryColor: '#fbbf24',
     glowRgba: 'rgba(56, 189, 248, 0.36)',
-    viewport: { left: 26.17, top: 26.95, width: 47.66, height: 54.78 },
+    imageCrop: { left: -4.96, top: -3.56, width: 109.92, height: 105.3, aspectW: 786, aspectH: 1094 },
+    viewport: { left: 22.01, top: 23.77, width: 55.98, height: 59.78 },
   },
   {
     id: 'skin_02',
@@ -68,7 +87,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#fb7185',
     secondaryColor: '#fbbf24',
     glowRgba: 'rgba(251, 113, 133, 0.36)',
-    viewport: { left: 27.21, top: 28.43, width: 45.58, height: 53.22 },
+    imageCrop: { left: -1.55, top: -0.7, width: 103.1, height: 100.7, aspectW: 838, aspectH: 1144 },
+    viewport: { left: 24.82, top: 26.92, width: 50.36, height: 55.59 },
   },
   {
     id: 'skin_03',
@@ -80,7 +100,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#f59e0b',
     secondaryColor: '#ef4444',
     glowRgba: 'rgba(245, 158, 11, 0.38)',
-    viewport: { left: 26.98, top: 27.38, width: 46.04, height: 56.43 },
+    imageCrop: { left: 0, top: 0, width: 100, height: 100, aspectW: 864, aspectH: 1152 },
+    viewport: { left: 25.35, top: 26.39, width: 49.31, height: 58.42 },
   },
   {
     id: 'skin_04',
@@ -92,7 +113,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#a855f7',
     secondaryColor: '#f97316',
     glowRgba: 'rgba(168, 85, 247, 0.38)',
-    viewport: { left: 23.16, top: 22.52, width: 53.68, height: 61.64 },
+    imageCrop: { left: -2.81, top: -1.79, width: 105.62, height: 102.86, aspectW: 818, aspectH: 1120 },
+    viewport: { left: 19.68, top: 20.36, width: 60.64, height: 65.45 },
   },
   {
     id: 'skin_05',
@@ -104,7 +126,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#ef4444',
     secondaryColor: '#fde047',
     glowRgba: 'rgba(239, 68, 68, 0.36)',
-    viewport: { left: 24.43, top: 25.56, width: 51.02, height: 57.64 },
+    imageCrop: { left: -2.55, top: -2.4, width: 105.11, height: 102.4, aspectW: 822, aspectH: 1125 },
+    viewport: { left: 21.41, top: 22.76, width: 57.06, height: 61.07 },
   },
   {
     id: 'skin_06',
@@ -116,7 +139,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#f472b6',
     secondaryColor: '#fbcfe8',
     glowRgba: 'rgba(244, 114, 182, 0.38)',
-    viewport: { left: 23.04, top: 25.56, width: 54.84, height: 57.64 },
+    imageCrop: { left: -2.18, top: 0, width: 104.47, height: 100, aspectW: 827, aspectH: 1152 },
+    viewport: { left: 20.19, top: 24.57, width: 60.7, height: 59.64 },
   },
   {
     id: 'skin_07',
@@ -128,7 +152,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#ec4899',
     secondaryColor: '#fb7185',
     glowRgba: 'rgba(236, 72, 153, 0.38)',
-    viewport: { left: 22.35, top: 25.04, width: 55.3, height: 57.56 },
+    imageCrop: { left: -1.8, top: -1.24, width: 103.47, height: 102.31, aspectW: 835, aspectH: 1126 },
+    viewport: { left: 19.64, top: 23.36, width: 60.6, height: 60.92 },
   },
   {
     id: 'skin_08',
@@ -140,7 +165,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#22d3ee',
     secondaryColor: '#e879f9',
     glowRgba: 'rgba(34, 211, 238, 0.4)',
-    viewport: { left: 24.55, top: 25.04, width: 50.9, height: 59.12 },
+    imageCrop: { left: -3.73, top: -3.41, width: 107.46, height: 103.41, aspectW: 804, aspectH: 1114 },
+    viewport: { left: 20.9, top: 21.45, width: 58.21, height: 63.2 },
   },
   {
     id: 'skin_09',
@@ -152,7 +178,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#f97316',
     secondaryColor: '#fbbf24',
     glowRgba: 'rgba(249, 115, 22, 0.36)',
-    viewport: { left: 25.59, top: 25.39, width: 48.82, height: 56.6 },
+    imageCrop: { left: -1.43, top: 0, width: 102.86, height: 101.68, aspectW: 840, aspectH: 1133 },
+    viewport: { left: 23.21, top: 24.8, width: 53.57, height: 59.58 },
   },
   {
     id: 'skin_10',
@@ -164,7 +191,8 @@ export const CABINET_SKINS: CabinetSkinDef[] = [
     accentColor: '#06b6d4',
     secondaryColor: '#f472b6',
     glowRgba: 'rgba(6, 182, 212, 0.38)',
-    viewport: { left: 24.32, top: 27.73, width: 51.37, height: 53.48 },
+    imageCrop: { left: -4.01, top: -1.86, width: 108.14, height: 101.86, aspectW: 799, aspectH: 1131 },
+    viewport: { left: 20.53, top: 25.38, width: 59.07, height: 56.5 },
   },
 ];
 
@@ -203,6 +231,17 @@ export function saveCabinetSkinId(id: CabinetSkinId): void {
   } catch {
     // ignore storage access issues
   }
+}
+
+/**
+ * Picks a random cabinet skin guaranteed to be different from the current skin
+ * so every new game displays a fresh cabinet frame around the playfield.
+ */
+export function pickNextRandomCabinetSkinId(currentId: CabinetSkinId): CabinetSkinId {
+  const candidates = CABINET_SKINS.filter((skin) => skin.id !== currentId);
+  if (candidates.length === 0) return currentId;
+  const index = Math.floor(Math.random() * candidates.length);
+  return candidates[index].id;
 }
 
 let preloaded = false;
