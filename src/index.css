@@ -2,10 +2,10 @@
 
 @layer base {
   :root {
-    --font-display: 'Prompt', 'Noto Sans Thai', system-ui, sans-serif;
-    --font-plaque: 'Chonburi', 'Prompt', 'Noto Sans Thai', serif;
-    --font-novel: 'Sarabun', 'Noto Sans Thai', system-ui, sans-serif;
-    --font-sans: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+    --font-display: 'Prompt', 'Kanit', 'IBM Plex Sans Thai', system-ui, sans-serif;
+    --font-plaque: 'Prompt', 'Chonburi', 'IBM Plex Sans Thai', sans-serif;
+    --font-novel: 'Sarabun', 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif;
+    --font-sans: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     --font-digital: 'Orbitron', 'JetBrains Mono', ui-monospace, monospace;
   }
@@ -13,10 +13,20 @@
   html, body {
     font-family: var(--font-sans);
     background-color: #050508;
-    color: #f4f4f8;
+    color: #f6f4fc;
+    line-height: 1.65;
+    letter-spacing: 0.008em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: 0.005em;
   }
 
   button, [role="button"], input[type="range"] {
@@ -26,14 +36,18 @@
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: 0.005em;
 }
 
 .font-plaque {
   font-family: var(--font-plaque);
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .font-novel {
   font-family: var(--font-novel);
+  letter-spacing: 0.012em;
 }
 
 .font-mono-num {
@@ -44,6 +58,85 @@
 .font-digital {
   font-family: var(--font-digital);
   font-variant-numeric: tabular-nums;
+}
+
+/* ================================================================
+   COLORFUL READABLE TYPOGRAPHY SYSTEM (High-Contrast Luminous Text)
+   ================================================================ */
+.text-color-sakura {
+  background: linear-gradient(100deg, #ffe4f3 0%, #f9a8d4 45%, #e879f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-aurora {
+  background: linear-gradient(100deg, #bae6fd 0%, #f0abfc 52%, #fda4af 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-gold {
+  background: linear-gradient(100deg, #fef9c3 0%, #fcd34d 48%, #fb923c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-ocean {
+  background: linear-gradient(100deg, #ccfbf1 0%, #67e8f9 50%, #a5b4fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-violet {
+  background: linear-gradient(100deg, #fae8ff 0%, #d8b4fe 50%, #f472b6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-prism {
+  background: linear-gradient(95deg, #fef08a 0%, #fbcfe8 33%, #d8b4fe 66%, #7dd3fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-ember {
+  background: linear-gradient(100deg, #ffe4e6 0%, #fb7185 48%, #fdba74 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-color-emerald {
+  background: linear-gradient(100deg, #d1fae5 0%, #6ee7b7 50%, #67e8f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-ink-bright {
+  color: #faf8ff;
+}
+
+.text-ink-body {
+  color: #eae4f7;
+}
+
+.text-ink-soft {
+  color: #cfc6e6;
+}
+
+.prose-comfort {
+  font-family: var(--font-novel);
+  color: #f3effc;
+  line-height: 2.02;
+  letter-spacing: 0.014em;
+  word-break: break-word;
 }
 
 /* Special Chamfered Royal Crest Plaque Frame (Top of Pachinko Cabinet) */

@@ -227,6 +227,8 @@ export class PachinkoEngine {
   private ballLedger: Map<number, BallJourneyRecord> = new Map();
   private pendingScoreEvents = 0;
   private acceptingLaunches = true;
+  private simTimeMs = 0;
+  private fastSettleMode = false;
 
   private cabinetConfig: CabinetConfiguration = CABINET_CONFIG_MAP[1];
   private mechanicalEngine: MechanicalMovementEngine;
@@ -434,25 +436,9 @@ export class PachinkoEngine {
     }
   }
 
-  public spawnMultiballBonus(count: number): number {
-    let spawned = 0;
-    const clampedCount = Math.min(4, Math.max(1, count));
-    for (let i = 0; i < clampedCount; i++) {
-      if (this.balls.size >= MAX_ACTIVE_BALLS) break;
-      const spread = (i - (clampedCount - 1) / 2) * 34;
-      const bx = 260 + spread + (Math.random() - 0.5) * 12;
-      const by = 108 + (i % 2) * 14;
-      this.spawnBallAt(bx, by, (Math.random() - 0.5) * 3.4, 1.4, true, false);
-      this.spawnParticleBurst(bx, by, 10, '#22d3ee');
-      this.spawnShockwave(bx, by, 34, '#22d3ee', 2.2);
-      spawned += 1;
-    }
-    if (spawned > 0) {
-      this.spawnFloatingPopup(260, 122, `MULTIBALL +${spawned}!`, '#22d3ee');
-      this.triggerImpactFlash('#22d3ee', 0.22);
-      this.triggerScreenShake(3.2);
-    }
-    return spawned;
+  public spawnMultiballBonus(_count: number): number {
+    // Disabled: steel balls must only enter the board from explicit player launches
+    return 0;
   }
 
   public getBonusSnapshot(): BonusSystemSnapshot {
@@ -466,9 +452,6 @@ export class PachinkoEngine {
 
   private handleBonusReward(event: BonusRewardEvent | null): void {
     if (!event) return;
-    if (event.spawnBalls && event.spawnBalls > 0) {
-      this.spawnMultiballBonus(event.spawnBalls);
-    }
     this.spawnFloatingPopup(260, 152, event.title, event.accentColor);
     this.callbacks.onBonusEvent?.(event);
     this.emitBonusSnapshot();
@@ -481,6 +464,91 @@ export class PachinkoEngine {
   public setSafeParkingMode(park: boolean): void {
     this.mechanicalEngine.setSafeParkingMode(park);
     this.emitLedgerSnapshot();
+  }
+
+  public setFastSettleMode(enabled: boolean): void {
+    this.fastSettleMode = enabled;
+  }
+
+  /**
+   * Returns true when there are active balls on the board and EVERY active ball
+   * has effectively stopped moving (or is stalled in place).
+   */
+  public areAllActiveBallsStopped(): boolean {
+    if (this.balls.size === 0) return false;
+    if (this.paused) return true;
+    for (const meta of this.balls.values()) {
+      if (meta.consumed) continue;
+      const speed = Math.hypot(meta.body.velocity.x, meta.body.velocity.y);
+      const stalledMs = this.simTimeMs - meta.anchorTime;
+      if (speed >= 0.55 && stalledMs < 750) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Immediately settles every remaining active ball into its matching Final Collection Channel
+   * (awarding full channel points & ledger settlement) and reconciles any orphan ledger rows,
+   * guaranteeing activeBallCount === 0 and allBallsSettled === true with zero lost score.
+   */
+  public forceSettleAllActiveBalls(reason = 'auto_stalled_settle'): number {
+    let settledNow = 0;
+    const activeIds = Array.from(this.balls.keys());
+
+    for (const ballId of activeIds) {
+      const meta = this.balls.get(ballId);
+      if (!meta) continue;
+      this.obstacleSystem.releaseBallIfCaptured(ballId);
+      if (!meta.consumed) {
+        const rec = this.ballLedger.get(ballId);
+        if (rec) {
+          rec.recoveryCount += 1;
+          rec.recoveryEvents.push({
+            timestamp: Date.now(),
+            reason,
+            fromX: Math.round(meta.body.position.x),
+            fromY: Math.round(meta.body.position.y),
+            action: 'guided_release',
+          });
+        }
+        const ch = this.getChannelForX(meta.body.position.x);
+        if (ch) {
+          this.settleBallInChannel(meta, ch);
+        } else {
+          meta.consumed = true;
+          if (rec && rec.state !== 'SETTLED') {
+            rec.state = 'SETTLED';
+            rec.settledAt = Date.now();
+          }
+        }
+        settledNow += 1;
+      }
+      Matter.Composite.remove(this.world, meta.body);
+      this.bodyIdToBallId.delete(meta.body.id);
+      this.balls.delete(ballId);
+    }
+
+    // Reconcile any orphan ledger records whose ball body was already removed so round exit never deadlocks
+    const fallbackCh = this.collectionChannels[Math.floor(this.collectionChannels.length / 2)] ?? null;
+    for (const rec of this.ballLedger.values()) {
+      if (rec.state !== 'SETTLED') {
+        rec.state = 'SETTLED';
+        rec.settledAt = Date.now();
+        if (!rec.destinationId && fallbackCh) {
+          rec.destinationId = fallbackCh.config.id;
+          rec.destinationLabel = fallbackCh.config.label;
+          rec.destinationType = 'collection_channel';
+          rec.pointsEarned = fallbackCh.config.points;
+        }
+      }
+    }
+
+    this.pendingScoreEvents = 0;
+    this.callbacks.onActiveBallCountChange(0);
+    this.emitLedgerSnapshot();
+    return settledNow;
   }
 
   public getCabinetConfig(): CabinetConfiguration {
@@ -1116,30 +1184,83 @@ export class PachinkoEngine {
     }
   }
 
-  /**
-   * Returns a guaranteed obstacle-free drop point centered directly above the
-   * nearest Final Collection Channel bay (never on a divider fin or pin).
-   */
-  private getSafeCollectionDropTarget(preferredX: number): { x: number; y: number } {
-    if (this.collectionChannels.length === 0) {
-      return {
-        x: Math.max(92, Math.min(460, preferredX < 76 ? 260 : preferredX)),
-        y: 696,
-      };
+  private getChannelForX(preferredX: number): CollectionChannelRuntime | null {
+    if (this.collectionChannels.length === 0) return null;
+    const clampedX = preferredX < 64 || preferredX > 492 ? 260 : preferredX;
+    for (const runtime of this.collectionChannels) {
+      if (clampedX >= runtime.config.x1 && clampedX <= runtime.config.x2) {
+        return runtime;
+      }
     }
-    const targetX = preferredX < 72 || preferredX > 482 ? 260 : preferredX;
     let best = this.collectionChannels[0];
     let bestDist = Infinity;
     for (const runtime of this.collectionChannels) {
       const cx = (runtime.config.x1 + runtime.config.x2) / 2;
-      const d = Math.abs(cx - targetX);
+      const d = Math.abs(cx - clampedX);
       if (d < bestDist) {
         bestDist = d;
         best = runtime;
       }
     }
+    return best;
+  }
+
+  private settleBallInChannel(meta: BallMeta, channel: CollectionChannelRuntime): void {
+    if (meta.consumed) return;
+    meta.consumed = true;
+    meta.journeyState = 'COLLECTED';
+    this.pendingScoreEvents += 1;
+    channel.flash = 1;
+    channel.hitCount += 1;
+    this.collectedTrayVisual = Math.min(24, this.collectedTrayVisual + 1);
+
+    const chX = (channel.config.x1 + channel.config.x2) / 2;
+    const chY = channel.config.y - 6;
+    this.spawnParticleBurst(chX, chY, channel.config.points >= 40 ? 12 : 6, channel.config.color);
+    this.spawnShockwave(chX, chY, channel.config.points >= 40 ? 38 : 24, channel.config.color, 2);
+    this.spawnFloatingPopup(
+      chX,
+      chY - 10,
+      channel.config.points > 0
+        ? `${channel.config.label} +${channel.config.points}`
+        : channel.config.label,
+      channel.config.color
+    );
+
+    const ledgerRec = this.ballLedger.get(meta.ballId);
+    if (ledgerRec) {
+      ledgerRec.state = 'SETTLED';
+      ledgerRec.settledAt = Date.now();
+      ledgerRec.destinationId = channel.config.id;
+      ledgerRec.destinationLabel = channel.config.label;
+      ledgerRec.destinationType = 'collection_channel';
+      ledgerRec.pointsEarned = channel.config.points;
+    }
+
+    this.callbacks.onBallCollected({
+      ballId: meta.ballId,
+      channelId: channel.config.id,
+      channelLabel: channel.config.label,
+      points: channel.config.points,
+    });
+
+    this.pendingScoreEvents = Math.max(0, this.pendingScoreEvents - 1);
+  }
+
+  /**
+   * Returns a guaranteed obstacle-free drop point centered directly above the
+   * nearest Final Collection Channel bay (never on a divider fin or pin).
+   */
+  private getSafeCollectionDropTarget(preferredX: number): { x: number; y: number } {
+    const best = this.getChannelForX(preferredX);
+    if (!best) {
+      return {
+        x: Math.max(92, Math.min(460, preferredX < 76 ? 260 : preferredX)),
+        y: 696,
+      };
+    }
     const centerX = (best.config.x1 + best.config.x2) / 2;
-    const safeDropY = Math.min(best.config.y - 20, 698);
+    const safeDropY = Math.min(best.config.y - 18, 704);
     return { x: centerX, y: safeDropY };
   }
 
@@ -1442,7 +1563,7 @@ export class PachinkoEngine {
         }
 
         // 1.6 Cabinet Obstacles (Pop Bumpers, Slingshots, Drop Targets, Stand-up/Moving Targets, Ramps, Saucers, Jackpot Hole, Flippers)
-        const obsEvent = this.obstacleSystem.handleCollision(other, meta.body, ballId, performance.now());
+        const obsEvent = this.obstacleSystem.handleCollision(other, meta.body, ballId, this.simTimeMs);
         if (obsEvent) {
           meta.journeyState = obsEvent.kind === 'saucer' || obsEvent.kind === 'ramp' ? 'TRANSFERRING' : 'COLLIDING';
           if (ledgerRec && ledgerRec.state !== 'SETTLED') ledgerRec.state = meta.journeyState;
@@ -1703,54 +1824,7 @@ export class PachinkoEngine {
         // 5. Bottom Final Collection Channel bay (Closed Playfield: COLLECTED -> SETTLED)
         const channel = this.collectionSensorMap.get(other.id);
         if (channel) {
-          meta.consumed = true;
-          meta.journeyState = 'COLLECTED';
-          this.pendingScoreEvents += 1;
-          channel.flash = 1;
-          channel.hitCount += 1;
-          this.collectedTrayVisual = Math.min(24, this.collectedTrayVisual + 1);
-
-          const chX = (channel.config.x1 + channel.config.x2) / 2;
-          const chY = channel.config.y - 6;
-          this.spawnParticleBurst(chX, chY, channel.config.points >= 40 ? 12 : 6, channel.config.color);
-          this.spawnShockwave(chX, chY, channel.config.points >= 40 ? 38 : 24, channel.config.color, 2);
-          this.spawnFloatingPopup(
-            chX,
-            chY - 10,
-            channel.config.points > 0
-              ? `${channel.config.label} +${channel.config.points}`
-              : channel.config.label,
-            channel.config.color
-          );
-
-          if (ledgerRec) {
-            ledgerRec.state = 'SETTLED';
-            ledgerRec.settledAt = Date.now();
-            ledgerRec.destinationId = channel.config.id;
-            ledgerRec.destinationLabel = channel.config.label;
-            ledgerRec.destinationType = 'collection_channel';
-            ledgerRec.pointsEarned = channel.config.points;
-          }
-
-          this.callbacks.onBallCollected({
-            ballId: meta.ballId,
-            channelId: channel.config.id,
-            channelLabel: channel.config.label,
-            points: channel.config.points,
-          });
-
-          // BALL SAVE window: refund +1 free ball when draining into outer low-point channel during active play
-          if (this.acceptingLaunches && channel.config.points <= 30 && !meta.isSplitBonus) {
-            const saveEvt = this.bonusSystem.tryConsumeBallSave();
-            if (saveEvt) {
-              this.spawnFloatingPopup(chX, chY - 28, 'BALL SAVE +1 ลูก!', '#34d399');
-              this.spawnShockwave(chX, chY, 44, '#34d399', 2.4);
-              this.callbacks.onBonusEvent?.(saveEvt);
-              this.emitBonusSnapshot();
-            }
-          }
-
-          this.pendingScoreEvents = Math.max(0, this.pendingScoreEvents - 1);
+          this.settleBallInChannel(meta, channel);
         }
       }
     };
@@ -1781,7 +1855,7 @@ export class PachinkoEngine {
     });
 
     const ballId = this.nextBallId++;
-    const now = performance.now();
+    const now = this.simTimeMs;
     Matter.Composite.add(this.world, ball);
     Matter.Body.setVelocity(ball, { x: vx, y: vy });
 
@@ -1856,13 +1930,10 @@ export class PachinkoEngine {
       this.emitBonusSnapshot();
     }
 
-    // Skill #7: Split Shot — every 3rd launch spawns an extra free bonus ball near the upper crown!
-    if (this.activeSkill === 'split_shot' && this.launchCount % 3 === 0 && this.balls.size < MAX_ACTIVE_BALLS) {
-      const bonusX = 260 + (Math.random() - 0.5) * 56;
-      const bonusY = 106;
-      this.spawnBallAt(bonusX, bonusY, (Math.random() - 0.5) * 2.6, 1.2, true, false);
-      this.spawnParticleBurst(bonusX, bonusY, 10, '#f472b6');
-      this.spawnFloatingPopup(bonusX, bonusY - 12, 'แยกเงา +1', '#f472b6');
+    // Skill #7: Echo Score Burst — visual flair every 3rd launch (never spawns extra steel balls)
+    if (this.activeSkill === 'split_shot' && this.launchCount % 3 === 0) {
+      this.spawnParticleBurst(spawnX, 680, 8, '#f472b6');
+      this.spawnFloatingPopup(spawnX + 34, 650, '×1.35 แต้ม!', '#f472b6');
     }
 
     // Subtle spark at launch plunger
@@ -2000,7 +2071,9 @@ export class PachinkoEngine {
     ring.lineWidth = lineWidth;
   }
 
-  private stepPhysics(now: number): void {
+  private stepPhysics(_frameNow: number): void {
+    this.simTimeMs += FIXED_DT;
+    const now = this.simTimeMs;
     // Capture previous positions/angles for 60-120Hz render interpolation
     for (const meta of this.balls.values()) {
       meta.prevX = meta.body.position.x;
@@ -2190,18 +2263,30 @@ export class PachinkoEngine {
         }
       }
 
-      // 4. Zero-Disappearance Boundary Containment: NEVER silently delete an escaped ball — guide into collection floor!
+      // 3c. Deterministic Positional Collection Floor Sweep:
+      // Guarantees NO ball can ever sit uncollected in the bottom collection bays even during 30+ ball pileups!
+      if (
+        !meta.inLaunchChute &&
+        ((b.position.y >= 712 && b.position.x >= 58 && b.position.x <= 498) || b.position.y >= 732)
+      ) {
+        const ch = this.getChannelForX(b.position.x);
+        if (ch) {
+          this.settleBallInChannel(meta, ch);
+          toRemove.push(ballId);
+          continue;
+        }
+      }
+
+      // 4. Zero-Disappearance Boundary Containment: NEVER silently delete an escaped ball — immediately settle into collection bay!
       if (
         b.position.y > BOARD_HEIGHT - 6 ||
         b.position.y < -20 ||
         b.position.x < 12 ||
         b.position.x > BOARD_WIDTH - 12
       ) {
-        const dropTarget = this.getSafeCollectionDropTarget(b.position.x);
         const rec = this.ballLedger.get(ballId);
         if (rec) {
           rec.recoveryCount += 1;
-          rec.state = 'TRANSFERRING';
           rec.recoveryEvents.push({
             timestamp: Date.now(),
             reason: 'boundary_containment',
@@ -2210,13 +2295,21 @@ export class PachinkoEngine {
             action: 'guided_release',
           });
         }
+        const ch = this.getChannelForX(b.position.x);
+        if (ch) {
+          this.settleBallInChannel(meta, ch);
+          toRemove.push(ballId);
+          continue;
+        }
+        const dropTarget = this.getSafeCollectionDropTarget(b.position.x);
         meta.inLaunchChute = false;
         meta.journeyState = 'TRANSFERRING';
         Matter.Body.setPosition(b, { x: dropTarget.x, y: dropTarget.y });
-        Matter.Body.setVelocity(b, { x: 0, y: 4.8 });
+        Matter.Body.setVelocity(b, { x: 0, y: 5.4 });
         meta.prevX = dropTarget.x;
         meta.prevY = dropTarget.y;
         meta.trail.length = 0;
+        meta.createdAt = now;
         meta.anchorTime = now;
         meta.anchorX = dropTarget.x;
         meta.anchorY = dropTarget.y;
@@ -2256,43 +2349,29 @@ export class PachinkoEngine {
       const totalLifeMs = now - meta.createdAt;
       const rec = this.ballLedger.get(ballId);
 
-      // Absolute lifetime & persistent trap-zone release (works even if a ball vibrates/oscillates in place!)
-      const needsGuidedRelease =
-        totalLifeMs > 15000 ||
-        zoneStuckMs > 2600 ||
-        (stuckMs > 1250 && meta.nudgeCount >= 2) ||
-        stuckMs > 1650;
+      // Faster thresholds when ending round or waiting on exit modal so stopped balls settle cleanly & count immediately
+      const maxLifeLimit = this.fastSettleMode ? 4500 : 14000;
+      const zoneLimit = this.fastSettleMode ? 1200 : 2500;
+      const stuckLimit = this.fastSettleMode ? 650 : 1550;
 
-      if (needsGuidedRelease) {
-        const dropTarget = this.getSafeCollectionDropTarget(b.position.x);
+      // Direct settlement into matching Final Collection Channel (eliminates infinite hover/teleport loop!)
+      const needsDirectSettle =
+        totalLifeMs > maxLifeLimit ||
+        zoneStuckMs > zoneLimit ||
+        (stuckMs > (this.fastSettleMode ? 550 : 1200) && meta.nudgeCount >= 2) ||
+        stuckMs > stuckLimit;
+
+      if (needsDirectSettle) {
         const fromX = Math.round(b.position.x);
         const fromY = Math.round(b.position.y);
-        meta.inLaunchChute = false;
-        meta.playfieldCollisionReady = true;
-        b.collisionFilter.category = CAT_PLAYFIELD_BALL;
-        b.collisionFilter.mask = CAT_STATIC | CAT_PLAYFIELD_BALL;
-        meta.nudgeCount = 0;
-        meta.journeyState = 'TRANSFERRING';
-        meta.anchorTime = now;
-        meta.anchorX = dropTarget.x;
-        meta.anchorY = dropTarget.y;
-        meta.zoneAnchorTime = now;
-        meta.zoneAnchorX = dropTarget.x;
-        meta.zoneAnchorY = dropTarget.y;
-        Matter.Body.setPosition(b, { x: dropTarget.x, y: dropTarget.y });
-        Matter.Body.setVelocity(b, { x: 0, y: 5.0 });
-        meta.prevX = dropTarget.x;
-        meta.prevY = dropTarget.y;
-        meta.trail.length = 0;
         if (rec) {
           rec.recoveryCount += 1;
-          rec.state = 'TRANSFERRING';
           rec.recoveryEvents.push({
             timestamp: Date.now(),
             reason:
-              totalLifeMs > 15000
+              totalLifeMs > maxLifeLimit
                 ? 'max_travel_time_release'
-                : zoneStuckMs > 2600
+                : zoneStuckMs > zoneLimit
                   ? 'oscillating_trap_release'
                   : 'trapped_guided_release',
             fromX,
@@ -2300,7 +2379,15 @@ export class PachinkoEngine {
             action: 'guided_release',
           });
         }
-        this.spawnParticleBurst(dropTarget.x, dropTarget.y, 6, this.cabinetConfig.accentColor);
+        const ch = this.getChannelForX(b.position.x);
+        if (ch) {
+          this.settleBallInChannel(meta, ch);
+          toRemove.push(ballId);
+          continue;
+        }
+        // Fallback if no channels configured
+        meta.consumed = true;
+        toRemove.push(ballId);
         continue;
       }
 
@@ -2541,7 +2628,7 @@ export class PachinkoEngine {
       ctx.fillStyle = isReady ? '#fde047' : '#fbcfe8';
       ctx.font = '700 8.5px "Noto Sans Thai", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(isReady ? 'แยก!' : `${mod + 1}/3`, 74, 276);
+      ctx.fillText(isReady ? '×1.35' : `${mod + 1}/3`, 74, 276);
     }
     ctx.restore();
 
@@ -3272,6 +3359,7 @@ export class PachinkoEngine {
     this.ballLedger.clear();
     this.pendingScoreEvents = 0;
     this.acceptingLaunches = true;
+    this.fastSettleMode = false;
     this.hasRenderedPausedFrame = false;
     this.mechanicalEngine.setSafeParkingMode(false);
     for (const ch of this.collectionChannels) {

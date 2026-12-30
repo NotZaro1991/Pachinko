@@ -45,10 +45,8 @@ export class BonusSystem {
   }
 
   public onFirstBallLaunched(): void {
-    if (!this.ballSaveActivatedForRound) {
-      this.ballSaveActivatedForRound = true;
-      this.ballSaveRemainingSec = this.config.ballSaveDurationSec;
-    }
+    this.ballSaveActivatedForRound = true;
+    this.ballSaveRemainingSec = 0;
   }
 
   public step(dtSec: number): boolean {
@@ -80,13 +78,12 @@ export class BonusSystem {
 
   public triggerMultiball(): BonusRewardEvent {
     this.multiballRemainingSec = Math.max(this.multiballRemainingSec, 12);
-    this.ballSaveRemainingSec = Math.max(this.ballSaveRemainingSec, 6);
     return {
       type: 'multiball_start',
-      title: `MULTIBALL +${this.config.multiballCount} ลูก!`,
-      subtitle: 'ปล่อยลูกเหล็กโบนัสพร้อมกัน · เปิด BALL SAVE 6 วิ',
-      rewardPoints: 100,
-      spawnBalls: this.config.multiballCount,
+      title: 'โบนัสพลังคูณ ×1.25!',
+      subtitle: 'รับคะแนนโบนัส +250 แต้ม และตัวคูณคะแนน ×1.25 นาน 12 วิ',
+      rewardPoints: 250,
+      spawnBalls: 0,
       accentColor: '#22d3ee',
     };
   }
@@ -106,18 +103,8 @@ export class BonusSystem {
   }
 
   public tryConsumeBallSave(): BonusRewardEvent | null {
-    if (this.ballSaveRemainingSec <= 0 || this.ballSavesUsed >= this.maxBallSavesPerRound) {
-      return null;
-    }
-    this.ballSavesUsed += 1;
-    return {
-      type: 'ball_save_triggered',
-      title: 'BALL SAVE ทำงาน!',
-      subtitle: 'คืนลูกเหล็กฟรี +1 ลูกเข้าถาดยิงทันที',
-      rewardPoints: 0,
-      refundBall: true,
-      accentColor: '#34d399',
-    };
+    // Disabled: steel balls are only added when the player presses the refill button
+    return null;
   }
 
   public recordMissionEvent(kind: MissionTargetKind): BonusRewardEvent | null {

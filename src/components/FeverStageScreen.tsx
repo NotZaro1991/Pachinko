@@ -449,9 +449,9 @@ export function FeverStageScreen({
                 <div className="font-mono-num mt-0.5 text-lg font-black text-pink-300">2.0×</div>
               </div>
               <div>
-                <div className="text-[10px] font-semibold text-zinc-400">ลูกเหล็กโบนัสฟีเวอร์</div>
+                <div className="text-[10px] font-semibold text-zinc-400">โบนัสฟีเวอร์พิเศษ</div>
                 <div className="font-mono-num mt-0.5 text-lg font-black text-amber-300">
-                  +{bonusBalls} ลูก
+                  ×3.0 แต้ม
                 </div>
               </div>
               <div>

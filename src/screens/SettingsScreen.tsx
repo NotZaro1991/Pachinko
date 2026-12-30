@@ -1,5 +1,8 @@
-import { Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Music2, Pause, Play, Shuffle, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { BGM_PLAYLIST } from '../data/bgmPlaylist';
 import { WORLD_METADATA, WORLD_ORDER } from '../game/EnvironmentRenderer';
+import { soundEngine, type BgmPlayerState } from '../game/SoundEngine';
 import type { AudioSettings, EnvironmentWorldId, GoddessCharacter, QualityPreset } from '../types/game';
 
 interface SettingsScreenProps {
@@ -8,6 +11,7 @@ interface SettingsScreenProps {
   activeWorld: EnvironmentWorldId;
   onChange: (next: AudioSettings) => void;
   onSelectWorld: (world: EnvironmentWorldId) => void;
+  onOpenBackgroundSelector?: () => void;
   onTestSfx: () => void;
   onTestVoice: () => void;
   onTestFeverAudio: () => void;
@@ -20,11 +24,18 @@ export function SettingsScreen({
   activeWorld,
   onChange,
   onSelectWorld,
+  onOpenBackgroundSelector,
   onTestSfx,
   onTestVoice,
   onTestFeverAudio,
   onTestSuperFeverCelebration,
 }: SettingsScreenProps) {
+  const [bgmState, setBgmState] = useState<BgmPlayerState>(() => soundEngine.getBgmState());
+
+  useEffect(() => {
+    return soundEngine.subscribeBgmState(setBgmState);
+  }, []);
+
   const update = (patch: Partial<AudioSettings>) => {
     onChange({ ...settings, ...patch });
   };
@@ -32,18 +43,22 @@ export function SettingsScreen({
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div>
-        <div className="text-xs font-medium tracking-widest text-pink-300/80">
+        <div className="text-xs font-bold tracking-widest uppercase text-pink-300">
           การปรับแต่งระบบตู้ปาจิงโกะ
         </div>
-        <h1 className="font-display mt-1 text-3xl font-bold text-white">ตั้งค่าตู้เกม</h1>
+        <h1 className="font-display mt-1 text-3xl sm:text-4xl font-extrabold text-color-prism">
+          ตั้งค่าตู้เกม
+        </h1>
       </div>
 
       {/* Audio Mixer */}
       <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-5 shadow-xl sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-white">มิกเซอร์เสียงและเสียงพากย์</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <h2 className="font-display text-base font-bold text-color-sakura">
+              มิกเซอร์เสียงและเสียงพากย์
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-soft">
               ปรับระดับเสียงดนตรีอาร์เคด เสียงลูกเหล็กกระทบหมุด เสียงพากย์เทพธิดา และเสียงบรรยากาศได้อิสระ
             </p>
           </div>
@@ -169,11 +184,115 @@ export function SettingsScreen({
             ทดสอบฉลองซูเปอร์ฟีเวอร์สูงสุด
           </button>
         </div>
+
+        {/* 10-Track Shuffled Jukebox */}
+        <div className="mt-6 border-t border-white/10 pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-bold text-pink-200">
+                <Music2 className="h-4 w-4 text-pink-400" />
+                <span>ตู้เพลงปาจิงโกะ (10 เพลง · เล่นสุ่มต่อเนื่อง)</span>
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                {bgmState.currentTrack
+                  ? `กำลังเลือก: #${bgmState.currentTrack.index} ${bgmState.currentTrack.title} (${
+                      bgmState.isPlaying
+                        ? 'กำลังเล่นแบบสุ่ม'
+                        : bgmState.isPaused
+                          ? 'หยุดชั่วคราว'
+                          : settings.muted
+                            ? 'ปิดเสียงอยู่'
+                            : 'แตะเพื่อเริ่มเล่น'
+                    })`
+                  : 'ระบบจะสุ่มเล่นทั้ง 10 เพลงต่อเนื่องอัตโนมัติตลอดทั้งเกม'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.ensureContext();
+                  if (settings.muted) {
+                    update({ muted: false });
+                    soundEngine.unlockBgmOnGesture();
+                  } else {
+                    soundEngine.toggleBgmPlayPause();
+                  }
+                }}
+                className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-pink-400/40 bg-pink-500/20 px-3.5 text-xs font-bold text-pink-100 transition hover:bg-pink-500/30 active:scale-95"
+              >
+                {bgmState.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                {bgmState.isPlaying ? 'หยุดเพลง' : 'เล่นเพลง'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.ensureContext();
+                  if (settings.muted) {
+                    update({ muted: false });
+                  }
+                  soundEngine.playNextRandomTrack();
+                }}
+                className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/25 active:scale-95"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                <span>สุ่มเพลงถัดไป</span>
+                <SkipForward className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {BGM_PLAYLIST.map((track) => {
+              const isCurrent = bgmState.currentTrack?.id === track.id;
+              return (
+                <button
+                  key={track.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.ensureContext();
+                    if (settings.muted) {
+                      update({ muted: false });
+                    }
+                    soundEngine.playTrackById(track.id);
+                  }}
+                  className={`flex min-h-[48px] cursor-pointer touch-manipulation items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
+                    isCurrent
+                      ? 'border-pink-400/70 bg-gradient-to-r from-pink-500/25 to-purple-500/20 text-white shadow-[0_0_12px_rgba(236,72,153,0.25)]'
+                      : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`font-mono-num flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
+                        isCurrent
+                          ? 'bg-pink-500 text-white'
+                          : 'bg-white/10 text-zinc-300'
+                      }`}
+                    >
+                      {track.index}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold">{track.title}</div>
+                      <div className="truncate text-[10px] text-zinc-400">{track.subtitle}</div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-bold text-pink-300">
+                    {isCurrent && bgmState.isPlaying ? 'กำลังเล่น' : 'เล่น'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* Visual Lighting & Accessibility */}
       <section className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718]/90 p-6 shadow-xl">
-        <h2 className="text-base font-semibold text-white">แสงไฟนีออนหลากสีและแอนิเมชัน</h2>
+        <h2 className="font-display text-base font-bold text-color-ocean">
+          แสงไฟนีออนหลากสีและแอนิเมชัน
+        </h2>
 
         <div className="mt-5 space-y-5">
           <div>
@@ -197,9 +316,22 @@ export function SettingsScreen({
           </div>
 
           <div className="border-t border-white/10 pt-4">
-            <div className="text-sm font-medium text-zinc-200">ฉากพื้นหลังแอนิเมชัน 3 มิติ / 2.5 มิติ</div>
-            <div className="mt-0.5 text-xs text-zinc-400">
-              สลับโลกบรรยากาศได้ทุกเวลา หรือเลือกเทพธิดาเพื่อจับคู่โลกประจำตัวโดยอัตโนมัติ
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-zinc-200">ฉากพื้นหลังมีชีวิต 3 มิติ (5 โลก)</div>
+                <div className="mt-0.5 text-xs text-zinc-400">
+                  สลับโลกบรรยากาศได้ทันทีโดยไม่รีเฟรชเกม หรือเปิดหน้าพรีวิวเพื่อทดลองดูก่อนยืนยัน
+                </div>
+              </div>
+              {onOpenBackgroundSelector && (
+                <button
+                  type="button"
+                  onClick={onOpenBackgroundSelector}
+                  className="min-h-[44px] cursor-pointer touch-manipulation rounded-xl border border-sky-400/50 bg-sky-500/20 px-4 text-xs font-bold text-sky-100 transition hover:bg-sky-500/30 active:scale-95"
+                >
+                  เปิดหน้าต่างพรีวิวฉาก 3 มิติ
+                </button>
+              )}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {WORLD_ORDER.map((wid) => (

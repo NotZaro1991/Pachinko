@@ -103,6 +103,7 @@ interface GameplayScreenProps {
   lastHitGateType: GateType | null;
   lightingIntensity: number;
   onSelectWorld: (world: EnvironmentWorldId) => void;
+  onOpenBackgroundSelector?: () => void;
   onUpdateAudioSettings: (next: AudioSettings) => void;
   onOpenTitlePicker: () => void;
   onOpenSkillPicker: () => void;
@@ -207,6 +208,7 @@ export function GameplayScreen({
   lastHitGateType,
   lightingIntensity,
   onSelectWorld,
+  onOpenBackgroundSelector,
   onUpdateAudioSettings,
   onOpenTitlePicker,
   onOpenSkillPicker,
@@ -1287,7 +1289,21 @@ export function GameplayScreen({
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/35 p-3.5">
-                  <div className="mb-2 text-xs font-bold text-zinc-200">ฉากหลังมีชีวิต 3 มิติ</div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-zinc-200">ฉากหลังมีชีวิต 3 มิติ</div>
+                    {onOpenBackgroundSelector && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDockModal(null);
+                          onOpenBackgroundSelector();
+                        }}
+                        className="cursor-pointer rounded-lg border border-sky-400/45 bg-sky-500/20 px-2.5 py-1 text-[11px] font-bold text-sky-100 transition hover:bg-sky-500/30"
+                      >
+                        พรีวิวฉาก 3 มิติเต็มจอ
+                      </button>
+                    )}
+                  </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {WORLD_ORDER.map((wid) => {
                       const meta = WORLD_METADATA[wid];

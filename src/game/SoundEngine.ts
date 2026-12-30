@@ -1,5 +1,19 @@
+import {
+  BGM_PLAYLIST,
+  createShuffledBgmQueue,
+  type BgmTrack,
+} from '../data/bgmPlaylist';
 import type { AudioSettings, EnvironmentWorldId, GateType, GoddessCharacter } from '../types/game';
 import type { CabinetSoundTheme } from './cabinets/types';
+
+export interface BgmPlayerState {
+  currentTrack: BgmTrack | null;
+  isPlaying: boolean;
+  isPaused: boolean;
+  awaitingGesture: boolean;
+  shuffleActive: boolean;
+  totalTracks: number;
+}
 
 class PachinkoSoundEngine {
   private ctx: AudioContext | null = null;
@@ -19,9 +33,17 @@ class PachinkoSoundEngine {
     reducedMotion: false,
   };
 
-  private bgmTimer: number | null = null;
-  private bgmStep = 0;
   private bgmMode: 'idle' | 'normal' | 'fever' | 'super_fever' = 'idle';
+  private bgmAudio: HTMLAudioElement | null = null;
+  private bgmQueue: BgmTrack[] = [];
+  private bgmCurrentTrack: BgmTrack | null = null;
+  private bgmIsPlaying = false;
+  private bgmUserPaused = false;
+  private bgmAwaitingGesture = false;
+  private bgmStarted = false;
+  private bgmConsecutiveErrors = 0;
+  private bgmErrorRetryTimer: number | null = null;
+  private bgmListeners = new Set<(state: BgmPlayerState) => void>();
 
   private ambientTimer: number | null = null;
   private ambientWorld: EnvironmentWorldId | null = null;
@@ -105,6 +127,9 @@ class PachinkoSoundEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.bgmStarted && this.bgmAwaitingGesture && !this.bgmUserPaused) {
+      this.unlockBgmOnGesture();
+    }
     return this.ctx;
   }
 
@@ -119,6 +144,7 @@ class PachinkoSoundEngine {
       this.releaseDuck();
     }
     this.applyVolumes();
+    this.emitBgmState();
   }
 
   public getSettings(): AudioSettings {
@@ -148,7 +174,20 @@ class PachinkoSoundEngine {
     this.applyVolumes();
   }
 
+  private syncBgmAudioVolume(): void {
+    if (!this.bgmAudio) return;
+    const duckFactor = this.duckActive ? 0.34 : 1;
+    const modeBoost =
+      this.bgmMode === 'super_fever' ? 1.08 : this.bgmMode === 'fever' ? 1.04 : 0.92;
+    const targetVolume = this.settings.muted
+      ? 0
+      : Math.min(1, Math.max(0, this.settings.musicVolume * 0.72 * modeBoost * duckFactor));
+    this.bgmAudio.muted = this.settings.muted;
+    this.bgmAudio.volume = targetVolume;
+  }
+
   private applyVolumes(): void {
+    this.syncBgmAudioVolume();
     if (
       !this.initialized ||
       !this.ctx ||
@@ -755,45 +794,239 @@ class PachinkoSoundEngine {
     }
   }
 
-  public startBgm(mode: 'idle' | 'normal' | 'fever' | 'super_fever'): void {
-    if (this.bgmMode === mode && this.bgmTimer !== null) return;
-    this.bgmMode = mode;
-    if (this.bgmTimer !== null) {
-      window.clearInterval(this.bgmTimer);
-      this.bgmTimer = null;
+  private emitBgmState(): void {
+    const snapshot = this.getBgmState();
+    this.bgmListeners.forEach((listener) => {
+      try {
+        listener(snapshot);
+      } catch {
+        // ignore listener errors
+      }
+    });
+  }
+
+  public getBgmState(): BgmPlayerState {
+    return {
+      currentTrack: this.bgmCurrentTrack,
+      isPlaying: this.bgmIsPlaying && !this.settings.muted,
+      isPaused: this.bgmUserPaused,
+      awaitingGesture: this.bgmAwaitingGesture,
+      shuffleActive: true,
+      totalTracks: BGM_PLAYLIST.length,
+    };
+  }
+
+  public subscribeBgmState(listener: (state: BgmPlayerState) => void): () => void {
+    this.bgmListeners.add(listener);
+    listener(this.getBgmState());
+    return () => {
+      this.bgmListeners.delete(listener);
+    };
+  }
+
+  private ensureBgmAudioElement(): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (this.bgmAudio) return this.bgmAudio;
+
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.loop = false;
+
+    audio.addEventListener('playing', () => {
+      this.bgmIsPlaying = true;
+      this.bgmAwaitingGesture = false;
+      this.bgmConsecutiveErrors = 0;
+      this.emitBgmState();
+    });
+
+    audio.addEventListener('pause', () => {
+      this.bgmIsPlaying = false;
+      this.emitBgmState();
+    });
+
+    audio.addEventListener('ended', () => {
+      this.bgmIsPlaying = false;
+      this.bgmConsecutiveErrors = 0;
+      if (!this.bgmUserPaused) {
+        this.playNextRandomTrack();
+      } else {
+        this.emitBgmState();
+      }
+    });
+
+    audio.addEventListener('error', () => {
+      this.bgmIsPlaying = false;
+      this.bgmConsecutiveErrors += 1;
+      if (this.bgmUserPaused || this.bgmConsecutiveErrors >= BGM_PLAYLIST.length) {
+        this.emitBgmState();
+        return;
+      }
+      if (this.bgmErrorRetryTimer !== null) {
+        window.clearTimeout(this.bgmErrorRetryTimer);
+      }
+      this.bgmErrorRetryTimer = window.setTimeout(() => {
+        this.bgmErrorRetryTimer = null;
+        if (!this.bgmUserPaused) {
+          this.playNextRandomTrack();
+        }
+      }, 350);
+    });
+
+    this.bgmAudio = audio;
+    this.syncBgmAudioVolume();
+    return audio;
+  }
+
+  private takeNextShuffledTrack(): BgmTrack {
+    if (this.bgmQueue.length === 0) {
+      this.bgmQueue = createShuffledBgmQueue(this.bgmCurrentTrack?.id ?? null);
     }
-    if (mode === 'idle') return;
+    const next = this.bgmQueue.shift();
+    if (next) return next;
+    return BGM_PLAYLIST[0];
+  }
 
-    const intervalMs = mode === 'super_fever' ? 160 : mode === 'fever' ? 195 : 270;
-    const normalSeq = [293.66, 329.63, 440.0, 523.25, 440.0, 392.0, 329.63, 293.66];
-    const feverSeq = [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 1046.5];
-    const superSeq = [587.33, 739.99, 880.0, 1174.66, 987.77, 880.0, 1174.66, 1479.98];
+  private loadAndPlayTrack(track: BgmTrack): void {
+    const audio = this.ensureBgmAudioElement();
+    if (!audio) return;
 
-    this.bgmStep = 0;
-    this.bgmTimer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (this.settings.muted || this.settings.musicVolume <= 0.01) return;
-      if (!this.ctx || this.ctx.state !== 'running') return;
+    this.bgmCurrentTrack = track;
+    this.bgmUserPaused = false;
+    this.bgmStarted = true;
+    this.syncBgmAudioVolume();
 
-      const seq = mode === 'super_fever' ? superSeq : mode === 'fever' ? feverSeq : normalSeq;
-      const note = seq[this.bgmStep % seq.length];
-      this.playTone(note, (intervalMs / 1000) * 0.9, 'triangle', 'music', 0.16, 0);
-      if (this.bgmStep % 4 === 0) {
-        this.playTone(note * 0.5, (intervalMs / 1000) * 1.8, 'sine', 'music', 0.22, 0);
+    if (audio.src !== new URL(track.url, window.location.origin).href) {
+      audio.src = track.url;
+      audio.load();
+    } else {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore seek before metadata
       }
-      if (mode !== 'normal' && this.bgmStep % 2 === 1) {
-        this.playTone(note * 1.5, 0.08, 'sine', 'music', 0.07, 0);
+    }
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          this.bgmIsPlaying = true;
+          this.bgmAwaitingGesture = false;
+          this.emitBgmState();
+        })
+        .catch(() => {
+          // Browser blocked autoplay until first user gesture
+          this.bgmIsPlaying = false;
+          this.bgmAwaitingGesture = true;
+          this.emitBgmState();
+        });
+    } else {
+      this.bgmIsPlaying = true;
+      this.bgmAwaitingGesture = false;
+      this.emitBgmState();
+    }
+  }
+
+  /**
+   * Starts continuous random playback of all 10 tracks across the entire game.
+   * Safe to call multiple times; never restarts an already-playing track.
+   */
+  public initContinuousRandomBgm(): void {
+    if (typeof window === 'undefined') return;
+    if (this.bgmStarted) {
+      if (!this.bgmUserPaused && !this.bgmIsPlaying && this.bgmCurrentTrack) {
+        this.unlockBgmOnGesture();
       }
-      this.bgmStep += 1;
-    }, intervalMs);
+      return;
+    }
+    this.bgmStarted = true;
+    const firstTrack = this.takeNextShuffledTrack();
+    this.loadAndPlayTrack(firstTrack);
+  }
+
+  public unlockBgmOnGesture(): void {
+    if (typeof window === 'undefined' || this.bgmUserPaused) return;
+    if (!this.bgmStarted) {
+      this.initContinuousRandomBgm();
+      return;
+    }
+    const audio = this.ensureBgmAudioElement();
+    if (!audio) return;
+    if (!this.bgmCurrentTrack) {
+      const next = this.takeNextShuffledTrack();
+      this.loadAndPlayTrack(next);
+      return;
+    }
+    if (!audio.paused && !audio.ended) {
+      this.bgmAwaitingGesture = false;
+      this.bgmIsPlaying = true;
+      this.emitBgmState();
+      return;
+    }
+    this.syncBgmAudioVolume();
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          this.bgmIsPlaying = true;
+          this.bgmAwaitingGesture = false;
+          this.emitBgmState();
+        })
+        .catch(() => {
+          this.bgmAwaitingGesture = true;
+          this.emitBgmState();
+        });
+    }
+  }
+
+  public playNextRandomTrack(): void {
+    this.bgmUserPaused = false;
+    const next = this.takeNextShuffledTrack();
+    this.loadAndPlayTrack(next);
+  }
+
+  public playTrackById(trackId: string): void {
+    const found = BGM_PLAYLIST.find((t) => t.id === trackId);
+    if (!found) return;
+    // Remove selected track from remaining queue so it doesn't immediately play again next
+    this.bgmQueue = this.bgmQueue.filter((t) => t.id !== found.id);
+    this.loadAndPlayTrack(found);
+  }
+
+  public toggleBgmPlayPause(): void {
+    const audio = this.ensureBgmAudioElement();
+    if (!audio) return;
+    if (!this.bgmCurrentTrack) {
+      this.playNextRandomTrack();
+      return;
+    }
+    if (this.bgmIsPlaying && !audio.paused) {
+      this.bgmUserPaused = true;
+      this.bgmAwaitingGesture = false;
+      audio.pause();
+      this.bgmIsPlaying = false;
+      this.emitBgmState();
+    } else {
+      this.bgmUserPaused = false;
+      this.unlockBgmOnGesture();
+    }
+  }
+
+  public startBgm(mode: 'idle' | 'normal' | 'fever' | 'super_fever'): void {
+    this.bgmMode = mode;
+    this.syncBgmAudioVolume();
+    if (!this.bgmStarted) {
+      this.initContinuousRandomBgm();
+    } else if (!this.bgmUserPaused && !this.bgmIsPlaying) {
+      this.unlockBgmOnGesture();
+    }
   }
 
   public stopBgm(): void {
+    // Keep the 10-track shuffled MP3 soundtrack playing continuously across screens;
+    // only return intensity level to idle.
     this.bgmMode = 'idle';
-    if (this.bgmTimer !== null) {
-      window.clearInterval(this.bgmTimer);
-      this.bgmTimer = null;
-    }
+    this.syncBgmAudioVolume();
   }
 }
 

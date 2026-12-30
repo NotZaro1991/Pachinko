@@ -16,8 +16,10 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
   if (!result) {
     return (
       <div className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-bold text-white">ยังไม่มีบันทึกผลการเล่น</h1>
-        <p className="mt-2 text-sm text-zinc-400">
+        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-color-prism">
+          ยังไม่มีบันทึกผลการเล่น
+        </h1>
+        <p className="mt-2 text-sm text-ink-soft">
           ยิงลูกเหล็กบนกระดานปาจิงโกะแล้วกดจบเกมเพื่อดูสรุปคะแนนที่ตรวจสอบแล้ว
         </p>
         <button
@@ -62,10 +64,10 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
           {/* Session Summary */}
           <div className="flex flex-col justify-between p-6 sm:p-8 md:col-span-7">
             <div>
-              <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
-                <span>สรุปผลการเล่น · {goddess.name}</span>
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-soft">
+                <span className="font-bold text-color-sakura">สรุปผลการเล่น · {goddess.name}</span>
                 {result.serverVerified && (
-                  <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     ยืนยันจากเซิร์ฟเวอร์แล้ว
                   </span>
@@ -84,7 +86,9 @@ export function ResultsScreen({ result, roundLedger, onPlayAgain, onNavigate }: 
                 />
               </div>
 
-              <p className="mt-3 text-sm italic text-zinc-300">“{goddess.dialogues.victory}”</p>
+              <p className="mt-3 text-sm italic font-medium text-pink-200">
+                “{goddess.dialogues.victory}”
+              </p>
 
               {/* Core Stats */}
               <div className="mt-6 grid grid-cols-3 gap-4 border-y border-white/10 py-4">

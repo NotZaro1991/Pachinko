@@ -49,6 +49,7 @@ interface MainMenuScreenProps {
   onQuickSelectGoddess: (id: CharacterId) => void;
   onSelectWorld: (world: EnvironmentWorldId) => void;
   onSelectNeonPalette: (id: NeonPaletteId) => void;
+  onOpenBackgroundSelector?: () => void;
   onStartPlay: () => void;
 }
 
@@ -62,6 +63,7 @@ export function MainMenuScreen({
   onQuickSelectGoddess,
   onSelectWorld,
   onSelectNeonPalette,
+  onOpenBackgroundSelector,
   onStartPlay,
 }: MainMenuScreenProps) {
   const [tickerPaused, setTickerPaused] = useState(false);
@@ -191,17 +193,21 @@ export function MainMenuScreen({
             >
               ห้าเทพธิดา ปาจิงโกะ
             </h1>
-            <div className="mt-4 max-w-xl space-y-2.5 text-sm leading-relaxed text-zinc-200 sm:text-base">
+            <div className="mt-4 max-w-xl space-y-2.5 text-sm leading-relaxed text-ink-body sm:text-base">
               <p>
-                ในอดีตกาล ณ ดินแดนศักดิ์สิทธิ์แห่งญี่ปุ่น มีตำนานเล่าขานถึงเทพธิดาทั้งห้า ผู้ได้รับพลังจากดวงดาวทั้งห้า เพื่อปกป้องสมดุลแห่งโชคลาภ ความมั่งคั่ง และโชคชะตาของมนุษย์
+                ในอดีตกาล ณ ดินแดนศักดิ์สิทธิ์แห่งญี่ปุ่น มีตำนานเล่าขานถึง{' '}
+                <span className="font-bold text-color-sakura">เทพธิดาทั้งสิบ</span>{' '}
+                ผู้ได้รับพลังจากดวงดาวเพื่อปกป้องสมดุลแห่งโชคลาภ ความมั่งคั่ง และโชคชะตาของมนุษย์
               </p>
               <p>
-                เทพธิดาทั้งห้าได้สร้างวิหารศักดิ์สิทธิ์ขึ้น และซ่อนพลังแห่งโชคลาภไว้ภายในลูกเหล็กวิเศษนับพันลูก ทุกลูกต่างมีพลังลึกลับที่รอวันถูกปลดปล่อย
+                เหล่าเทพธิดาได้สร้างวิหารศักดิ์สิทธิ์ขึ้น และซ่อนพลังแห่งโชคลาภไว้ภายใน{' '}
+                <span className="font-semibold text-sky-200">ลูกเหล็กวิเศษนับพันลูก</span>{' '}
+                ทุกลูกต่างมีพลังลึกลับที่รอวันถูกปลดปล่อย
               </p>
-              <p className="font-semibold text-pink-200">
+              <p className="font-semibold text-color-aurora">
                 แต่พลังเหล่านั้นจะตื่นขึ้นได้ก็ต่อเมื่อมีผู้กล้าก้าวเข้าสู่วิหารแห่งปาจิงโกะ และพิสูจน์โชคชะตาของตนเอง!
               </p>
-              <p className="italic text-amber-200/95">
+              <p className="italic font-medium text-color-gold">
                 เมื่อแสงไฟเริ่มส่องสว่าง เสียงลูกเหล็กกระทบหมุดดังขึ้น วงล้อแห่งโชคชะตาก็เริ่มหมุน...
               </p>
             </div>
@@ -323,6 +329,15 @@ export function MainMenuScreen({
                 </button>
               );
             })}
+            {onOpenBackgroundSelector && (
+              <button
+                type="button"
+                onClick={onOpenBackgroundSelector}
+                className="min-h-[44px] cursor-pointer touch-manipulation rounded-lg border border-sky-400/50 bg-sky-500/20 px-3.5 py-2 text-xs font-bold text-sky-100 transition-all hover:bg-sky-500/30 active:scale-95 whitespace-nowrap shrink-0"
+              >
+                แกลเลอรีฉาก 3 มิติ · พรีวิว
+              </button>
+            )}
           </div>
         </div>
 
@@ -424,8 +439,8 @@ export function MainMenuScreen({
           className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
         >
           <div>
-            <div className="text-sm font-semibold text-white">ตารางอันดับโลก</div>
-            <div className="mt-1 text-xs text-zinc-400">อันดับคะแนนที่ยืนยันจากเซิร์ฟเวอร์</div>
+            <div className="font-display text-sm font-bold text-color-gold">ตารางอันดับโลก</div>
+            <div className="mt-1 text-xs text-ink-soft">อันดับคะแนนที่ยืนยันจากเซิร์ฟเวอร์</div>
           </div>
           <Trophy className="h-5 w-5 text-amber-300 shrink-0" />
         </button>
@@ -436,8 +451,8 @@ export function MainMenuScreen({
           className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
         >
           <div>
-            <div className="text-sm font-semibold text-white">โปรไฟล์ผู้เล่น</div>
-            <div className="mt-1 text-xs text-zinc-400">ชื่อผู้เล่น สถิติ และประวัติการเล่น</div>
+            <div className="font-display text-sm font-bold text-color-ocean">โปรไฟล์ผู้เล่น</div>
+            <div className="mt-1 text-xs text-ink-soft">ชื่อผู้เล่น สถิติ และประวัติการเล่น</div>
           </div>
           <User className="h-5 w-5 text-sky-300 shrink-0" />
         </button>
@@ -448,8 +463,8 @@ export function MainMenuScreen({
           className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
         >
           <div>
-            <div className="text-sm font-semibold text-white">ตั้งค่าตู้ปาจิงโกะ</div>
-            <div className="mt-1 text-xs text-zinc-400">เสียงเพลง เอฟเฟกต์ เสียงพากย์ และไฟหลากสี</div>
+            <div className="font-display text-sm font-bold text-color-sakura">ตั้งค่าตู้ปาจิงโกะ</div>
+            <div className="mt-1 text-xs text-ink-soft">เสียงเพลง เอฟเฟกต์ เสียงพากย์ และไฟหลากสี</div>
           </div>
           <SlidersHorizontal className="h-5 w-5 text-pink-300 shrink-0" />
         </button>
@@ -460,11 +475,11 @@ export function MainMenuScreen({
           className="flex cursor-pointer items-center justify-between rounded-2xl border border-pink-400/20 bg-[#0d0719]/85 p-5 text-left transition-colors hover:border-pink-400/45 hover:bg-[#170c2b]/90"
         >
           <div>
-            <div className="text-sm font-semibold text-white">
-              {isAdmin ? 'แผงควบคุมผู้ดูแลระบบ' : 'แกลเลอรีสะสม'}
+            <div className="font-display text-sm font-bold text-color-emerald">
+              {isAdmin ? 'แผงควบคุมผู้ดูแลระบบ' : 'คลังภาพเทพธิดา 13 มุม'}
             </div>
-            <div className="mt-1 text-xs text-zinc-400">
-              {isAdmin ? 'จัดการคะแนนช่องรางวัล ไฟตู้ และผู้เล่น' : 'ภาพเทพธิดา เสียงพากย์ และของสะสม'}
+            <div className="mt-1 text-xs text-ink-soft">
+              {isAdmin ? 'จัดการคะแนนช่องรางวัล ไฟตู้ และผู้เล่น' : '13 ภาพอัปเดต · ประวัติ · กราฟ · 15 ความสำเร็จ'}
             </div>
           </div>
           <Shield className="h-5 w-5 text-emerald-300 shrink-0" />

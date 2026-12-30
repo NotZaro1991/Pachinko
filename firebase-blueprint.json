@@ -401,6 +401,84 @@
         "createdAtMs",
         "createdAt"
       ]
+    },
+    "NovelCharacter": {
+      "title": "NovelCharacter",
+      "description": "Adult (20+) character master profile for the Novel Library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name_th": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name_en": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "age": { "type": "number" },
+        "biography": { "type": "string", "maxLength": 2000 },
+        "personality": { "type": "string", "maxLength": 1000 },
+        "character_image": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "draft", "hidden"] },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["id", "name_th", "name_en", "age", "biography", "personality", "character_image", "status", "updated_at"]
+    },
+    "NovelStory": {
+      "title": "NovelStory",
+      "description": "13-scene novel story record linked to a NovelCharacter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "character_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "synopsis": { "type": "string", "maxLength": 2000 },
+        "genre": { "type": "string", "maxLength": 80 },
+        "total_scenes": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published", "hidden"] },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["id", "character_id", "title", "synopsis", "genre", "total_scenes", "status", "updated_at"]
+    },
+    "NovelScene": {
+      "title": "NovelScene",
+      "description": "Single scene (1..13) belonging to a NovelStory with verified illustration and continuity summary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "story_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scene_number": { "type": "number" },
+        "scene_title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "scene_content": { "type": "string", "maxLength": 20000 },
+        "illustration": { "type": "string", "maxLength": 500 },
+        "continuity_summary": { "type": "string", "maxLength": 1000 },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["id", "story_id", "scene_number", "scene_title", "scene_content", "illustration", "continuity_summary", "updated_at"]
+    },
+    "CharacterRelationship": {
+      "title": "CharacterRelationship",
+      "description": "Bilateral relationship edge between two NovelCharacters.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "character_a": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "character_b": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "relationship_type": { "type": "string", "maxLength": 160 },
+        "closeness_level": { "type": "number" },
+        "trust_level": { "type": "number" },
+        "relationship_status": { "type": "string", "maxLength": 200 },
+        "relationship_history": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "character_a", "character_b", "relationship_type", "closeness_level", "trust_level", "relationship_status", "relationship_history"]
+    },
+    "NovelReadingProgress": {
+      "title": "NovelReadingProgress",
+      "description": "Per-user reading progress, last read scene, and completed scenes for a story.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "story_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "last_scene": { "type": "number" },
+        "completed_scenes": { "type": "array" },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["user_id", "story_id", "last_scene", "completed_scenes", "updated_at"]
     }
   },
   "firestore": {
@@ -427,6 +505,26 @@
     "/free_game_history/{recordId}": {
       "schema": { "$ref": "#/entities/FreeGameHistoryRecord" },
       "description": "Immutable Free Game mini-game history records owned by userId and keyed by roundId."
+    },
+    "/novel_characters/{characterId}": {
+      "schema": { "$ref": "#/entities/NovelCharacter" },
+      "description": "Published adult character profiles for the Novel Library (public read active, admin write)."
+    },
+    "/novel_stories/{storyId}": {
+      "schema": { "$ref": "#/entities/NovelStory" },
+      "description": "Novel Library stories (public read published, admin write)."
+    },
+    "/novel_scenes/{sceneId}": {
+      "schema": { "$ref": "#/entities/NovelScene" },
+      "description": "Individual scenes belonging to Novel Library stories (public read, admin write)."
+    },
+    "/character_relationships/{relationshipId}": {
+      "schema": { "$ref": "#/entities/CharacterRelationship" },
+      "description": "Interconnected relationship edges between Novel Library characters."
+    },
+    "/novel_reading_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/NovelReadingProgress" },
+      "description": "Per-user Novel Library reading progress owned strictly by user_id."
     }
   }
 }

@@ -31,6 +31,9 @@ export interface PachinkoBoardHandle {
   loadCabinet: (cabinetId: CabinetId) => void;
   setAcceptingLaunches: (accepting: boolean) => void;
   setSafeParkingMode: (park: boolean) => void;
+  setFastSettleMode: (enabled: boolean) => void;
+  areAllActiveBallsStopped: () => boolean;
+  forceSettleAllActiveBalls: (reason?: string) => number;
   setFlipper: (side: 'left' | 'right', pressed: boolean) => void;
   spawnMultiballBonus: (count: number) => number;
   getRoundLedgerSnapshot: () => RoundLedgerSnapshot | null;
@@ -377,6 +380,10 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
       setAcceptingLaunches: (accepting: boolean) =>
         engineRef.current?.setAcceptingLaunches(accepting),
       setSafeParkingMode: (park: boolean) => engineRef.current?.setSafeParkingMode(park),
+      setFastSettleMode: (enabled: boolean) => engineRef.current?.setFastSettleMode(enabled),
+      areAllActiveBallsStopped: () => engineRef.current?.areAllActiveBallsStopped() ?? false,
+      forceSettleAllActiveBalls: (reason?: string) =>
+        engineRef.current?.forceSettleAllActiveBalls(reason) ?? 0,
       setFlipper: (side: 'left' | 'right', pressed: boolean) =>
         engineRef.current?.setFlipper(side, pressed),
       spawnMultiballBonus: (count: number) => engineRef.current?.spawnMultiballBonus(count) ?? 0,
@@ -702,14 +709,9 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
             </div>
             <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[9.5px] font-bold">
               <div className="flex flex-wrap items-center gap-1.5">
-                {bonusSnapshot?.ballSaveActive && (
-                  <span className="text-emerald-300">
-                    BALL SAVE {bonusSnapshot.ballSaveRemainingSec}s
-                  </span>
-                )}
                 {bonusSnapshot?.multiballActive && (
                   <span className="text-cyan-300">
-                    MULTIBALL {bonusSnapshot.multiballRemainingSec}s
+                    BONUS ×1.25 ({bonusSnapshot.multiballRemainingSec}s)
                   </span>
                 )}
                 {bonusSnapshot?.jackpotActive && (
@@ -717,8 +719,7 @@ export const PachinkoBoard = forwardRef<PachinkoBoardHandle, PachinkoBoardProps>
                     JACKPOT ×1.5 ({bonusSnapshot.jackpotRemainingSec}s)
                   </span>
                 )}
-                {!bonusSnapshot?.ballSaveActive &&
-                  !bonusSnapshot?.multiballActive &&
+                {!bonusSnapshot?.multiballActive &&
                   !bonusSnapshot?.jackpotActive && (
                     <span className="text-zinc-400">
                       เป้ายุบเหลือ {bonusSnapshot?.dropTargetsRemaining ?? cabinetCfg.dropTargets.length}/{bonusSnapshot?.dropTargetsTotal ?? cabinetCfg.dropTargets.length}

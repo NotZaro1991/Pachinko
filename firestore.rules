@@ -445,5 +445,159 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isVerified() && isValidId(recordId) && isAdmin();
     }
+
+    // --- Additive Novel Library Validation Blueprints ---
+
+    function isValidNovelCharacter(data) {
+      return data.keys().hasAll([
+        'id',
+        'name_th',
+        'name_en',
+        'age',
+        'status',
+        'character_image',
+        'biography',
+        'personality',
+        'updated_at'
+      ]) &&
+      isValidId(data.id) &&
+      data.name_th is string && data.name_th.size() >= 1 && data.name_th.size() <= 80 &&
+      data.name_en is string && data.name_en.size() >= 1 && data.name_en.size() <= 80 &&
+      data.age is number && data.age >= 20 && data.age <= 120 &&
+      data.status in ['active', 'draft', 'hidden'] &&
+      data.character_image is string && data.character_image.size() >= 1 && data.character_image.size() <= 500 &&
+      data.biography is string && data.biography.size() <= 2000 &&
+      data.personality is string && data.personality.size() <= 1000 &&
+      data.updated_at is number && data.updated_at > 0;
+    }
+
+    function isValidNovelStory(data) {
+      return data.keys().hasAll([
+        'id',
+        'character_id',
+        'title',
+        'synopsis',
+        'genre',
+        'total_scenes',
+        'status',
+        'updated_at'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.character_id) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+      data.synopsis is string && data.synopsis.size() <= 2000 &&
+      data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 80 &&
+      data.total_scenes is number && data.total_scenes >= 0 && data.total_scenes <= 30 &&
+      data.status in ['draft', 'published', 'hidden'] &&
+      (data.status != 'published' || data.total_scenes >= 13) &&
+      data.updated_at is number && data.updated_at > 0;
+    }
+
+    function isValidNovelScene(data) {
+      return data.keys().hasAll([
+        'id',
+        'story_id',
+        'scene_number',
+        'scene_title',
+        'scene_content',
+        'illustration',
+        'continuity_summary',
+        'updated_at'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.story_id) &&
+      data.scene_number is number && data.scene_number >= 1 && data.scene_number <= 30 &&
+      data.scene_title is string && data.scene_title.size() >= 1 && data.scene_title.size() <= 200 &&
+      data.scene_content is string && data.scene_content.size() >= 1 && data.scene_content.size() <= 20000 &&
+      data.illustration is string && data.illustration.size() >= 1 && data.illustration.size() <= 500 &&
+      data.continuity_summary is string && data.continuity_summary.size() <= 1000 &&
+      data.updated_at is number && data.updated_at > 0;
+    }
+
+    function isValidCharacterRelationship(data) {
+      return data.keys().hasAll([
+        'id',
+        'character_a',
+        'character_b',
+        'relationship_type',
+        'closeness_level',
+        'trust_level',
+        'relationship_status',
+        'relationship_history'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.character_a) &&
+      isValidId(data.character_b) &&
+      data.character_a != data.character_b &&
+      data.relationship_type is string && data.relationship_type.size() >= 1 && data.relationship_type.size() <= 160 &&
+      data.closeness_level is number && data.closeness_level >= 0 && data.closeness_level <= 100 &&
+      data.trust_level is number && data.trust_level >= 0 && data.trust_level <= 100 &&
+      data.relationship_status is string && data.relationship_status.size() <= 200 &&
+      data.relationship_history is string && data.relationship_history.size() <= 1000;
+    }
+
+    function isValidNovelReadingProgress(data) {
+      return data.keys().hasAll([
+        'user_id',
+        'story_id',
+        'last_scene',
+        'completed_scenes',
+        'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'user_id',
+        'story_id',
+        'last_scene',
+        'completed_scenes',
+        'scroll_positions',
+        'updated_at'
+      ]) &&
+      isValidId(data.user_id) &&
+      data.user_id == request.auth.uid &&
+      isValidId(data.story_id) &&
+      data.last_scene is number && data.last_scene >= 1 && data.last_scene <= 30 &&
+      data.completed_scenes is list && data.completed_scenes.size() <= 30 &&
+      data.updated_at is number && data.updated_at > 0;
+    }
+
+    // 7. Novel Library Characters (Public Read Active, Admin Write)
+    match /novel_characters/{characterId} {
+      allow get: if isValidId(characterId) && (existing().status == 'active' || isAdmin());
+      allow list: if existing().status == 'active' || isAdmin();
+      allow create, update: if isVerified() && isValidId(characterId) && isAdmin() && isValidNovelCharacter(incoming()) && incoming().id == characterId;
+      allow delete: if isVerified() && isValidId(characterId) && isAdmin();
+    }
+
+    // 8. Novel Library Stories (Public Read Published, Admin Write; enforces >=13 scenes for published)
+    match /novel_stories/{storyId} {
+      allow get: if isValidId(storyId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create, update: if isVerified() && isValidId(storyId) && isAdmin() && isValidNovelStory(incoming()) && incoming().id == storyId;
+      allow delete: if isVerified() && isValidId(storyId) && isAdmin();
+    }
+
+    // 9. Novel Library Scenes (Public Read, Admin Write)
+    match /novel_scenes/{sceneId} {
+      allow get: if isValidId(sceneId);
+      allow list: if true;
+      allow create, update: if isVerified() && isValidId(sceneId) && isAdmin() && isValidNovelScene(incoming()) && incoming().id == sceneId;
+      allow delete: if isVerified() && isValidId(sceneId) && isAdmin();
+    }
+
+    // 10. Character Relationship Network (Public Read, Admin Write)
+    match /character_relationships/{relationshipId} {
+      allow get: if isValidId(relationshipId);
+      allow list: if true;
+      allow create, update: if isVerified() && isValidId(relationshipId) && isAdmin() && isValidCharacterRelationship(incoming()) && incoming().id == relationshipId;
+      allow delete: if isVerified() && isValidId(relationshipId) && isAdmin();
+    }
+
+    // 11. Per-User Novel Reading Progress (Strictly Owner or Admin)
+    match /novel_reading_progress/{progressId} {
+      allow get: if isVerified() && isValidId(progressId) && (resource == null || existing().user_id == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create, update: if isVerified() && isValidId(progressId) && isValidNovelReadingProgress(incoming());
+      allow delete: if isVerified() && isValidId(progressId) && (existing().user_id == request.auth.uid || isAdmin());
+    }
   }
 }

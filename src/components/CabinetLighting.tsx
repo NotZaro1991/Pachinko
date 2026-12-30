@@ -1,17 +1,20 @@
 import React from 'react';
 import type { NeonPaletteDef } from '../data/cabinetCustomization';
 import { AnimatedEnvironmentCanvas } from './AnimatedEnvironmentCanvas';
+import type { PerformanceSnapshot } from '../backgrounds/types';
 import type { EnvironmentWorldId, GoddessCharacter, LightingMode, QualityPreset } from '../types/game';
 
 interface CabinetLightingProps {
   mode: LightingMode;
   world: EnvironmentWorldId;
+  previewWorld?: EnvironmentWorldId | null;
   character: GoddessCharacter;
   qualityPreset?: QualityPreset;
   neonPalette: NeonPaletteDef;
   intensity: number;
   reducedMotion: boolean;
   celebrationSignal: number;
+  onBackgroundPerformanceUpdate?: (snapshot: PerformanceSnapshot) => void;
   children: React.ReactNode;
 }
 
@@ -23,14 +26,17 @@ interface CabinetLightingProps {
 export function CabinetLighting({
   mode,
   world,
+  previewWorld = null,
   character,
   qualityPreset = 'auto',
   neonPalette,
   intensity,
   reducedMotion,
   celebrationSignal,
+  onBackgroundPerformanceUpdate,
   children,
 }: CabinetLightingProps) {
+  const effectiveWorld = previewWorld ?? world;
   const getHorizontalGradient = (): string => {
     switch (mode) {
       case 'idle':
@@ -89,14 +95,15 @@ export function CabinetLighting({
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#05060e]">
-      {/* Character Sanctuary Background & Elemental Particles */}
+      {/* Living 3D Environment Background System */}
       <AnimatedEnvironmentCanvas
-        world={world}
+        world={effectiveWorld}
         character={character}
         qualityPreset={qualityPreset}
         intensity={softIntensity}
         reducedMotion={reducedMotion}
         celebrationSignal={celebrationSignal}
+        onPerformanceUpdate={onBackgroundPerformanceUpdate}
       />
 
       {/* Soft Atmospheric Corner Stage Spotlights (Low Glare) */}

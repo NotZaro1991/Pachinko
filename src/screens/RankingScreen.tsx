@@ -27,10 +27,12 @@ export function RankingScreen({
     <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-xs font-medium tracking-widest text-pink-300/80">
+          <div className="text-xs font-bold tracking-widest uppercase text-amber-300">
             หอเกียรติยศที่ตรวจสอบโดยเซิร์ฟเวอร์
           </div>
-          <h1 className="font-display mt-1 text-3xl font-bold text-white">กระดานอันดับโลก</h1>
+          <h1 className="font-display mt-1 text-3xl sm:text-4xl font-extrabold text-color-gold">
+            กระดานอันดับโลก
+          </h1>
         </div>
 
         <button
@@ -144,7 +146,7 @@ export function RankingScreen({
                           <span className="text-xs text-zinc-300">{g.name}</span>
                         </div>
                       </td>
-                      <td className="font-mono-num py-3.5 text-base font-bold text-white">
+                      <td className="font-mono-num py-3.5 text-base font-extrabold text-color-gold">
                         {entry.score.toLocaleString()}
                       </td>
                       <td className="font-mono-num py-3.5 text-pink-300">{entry.maxCombo}×</td>

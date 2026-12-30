@@ -46,10 +46,12 @@ export function ProfileScreen({
     <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-xs font-medium tracking-widest text-pink-300/80">
+          <div className="text-xs font-bold tracking-widest uppercase text-pink-300">
             บันทึกสถิตินักยิงอาร์เคด
           </div>
-          <h1 className="font-display mt-1 text-3xl font-bold text-white">โปรไฟล์ผู้เล่น</h1>
+          <h1 className="font-display mt-1 text-3xl sm:text-4xl font-extrabold text-color-prism">
+            โปรไฟล์ผู้เล่น
+          </h1>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -74,11 +76,13 @@ export function ProfileScreen({
               className="h-16 w-16 rounded-2xl border border-pink-400/35 object-cover object-top"
             />
             <div className="min-w-0 flex-1">
-              <div className="text-xs text-emerald-300">
+              <div className="text-xs font-semibold text-emerald-300">
                 บันทึกอัตโนมัติในเครื่อง · เล่นได้ทันทีไม่ต้องล็อกอิน
               </div>
-              <div className="truncate text-xl font-bold text-white">{profile.displayName}</div>
-              <div className="mt-0.5 text-xs text-zinc-400">
+              <div className="font-display truncate text-xl font-extrabold text-color-sakura">
+                {profile.displayName}
+              </div>
+              <div className="mt-0.5 text-xs text-sky-200/90">
                 เทพธิดาประจำตู้: {activeGoddess.name} · {activeGoddess.title}
               </div>
             </div>
@@ -163,7 +167,7 @@ export function ProfileScreen({
 
       {/* Recent Game History Table */}
       <div className="mt-6 rounded-2xl border border-pink-400/20 bg-[#0d0718] p-6 shadow-xl">
-        <h2 className="font-display text-lg font-bold text-white">ประวัติการเล่นล่าสุด</h2>
+        <h2 className="font-display text-lg font-extrabold text-color-aurora">ประวัติการเล่นล่าสุด</h2>
         {loadingHistory ? (
           <p className="mt-4 text-sm text-zinc-400">กำลังโหลดประวัติการเล่น...</p>
         ) : history.length === 0 ? (

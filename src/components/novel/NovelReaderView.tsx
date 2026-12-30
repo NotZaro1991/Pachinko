@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Feather,
   Heart,
   Lock,
   Type,
@@ -34,6 +35,9 @@ interface NovelReaderViewProps {
   onMarkRead: (articleId: string) => void;
   onSaveScrollPosition: (articleId: string, pct: number) => void;
   onGiveHeart: () => void;
+  nextContinuousChapterNumber?: number;
+  hasExistingContinuousChapter?: boolean;
+  onOpenOrWriteContinuous?: () => void;
 }
 
 export function NovelReaderView({
@@ -47,6 +51,9 @@ export function NovelReaderView({
   onMarkRead,
   onSaveScrollPosition,
   onGiveHeart,
+  nextContinuousChapterNumber = 8,
+  hasExistingContinuousChapter = false,
+  onOpenOrWriteContinuous,
 }: NovelReaderViewProps) {
   const [fontSize, setFontSize] = useState<ReaderFontSize>('md');
   const [scrollPct, setScrollPct] = useState<number>(
@@ -335,6 +342,25 @@ export function NovelReaderView({
                 <Lock className="h-5 w-5 shrink-0 text-amber-300" />
               </div>
             )
+          ) : onOpenOrWriteContinuous ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isRead) onMarkRead(article.article_id);
+                onOpenOrWriteContinuous();
+              }}
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-amber-400/35 bg-amber-500/15 p-4 text-right text-sm font-bold text-amber-200 transition-colors hover:bg-amber-500/25"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] text-amber-300/90">สานต่อเรื่องราวจากบทที่ 7</p>
+                <p className="truncate text-sm font-bold text-white">
+                  {hasExistingContinuousChapter
+                    ? 'อ่านต่อบทที่ 8 (นิยายต่อเนื่อง)'
+                    : `เขียนตอนต่อไป (บทที่ ${nextContinuousChapterNumber})`}
+                </p>
+              </div>
+              <Feather className="h-5 w-5 shrink-0 text-amber-300" />
+            </button>
           ) : (
             <button
               type="button"
